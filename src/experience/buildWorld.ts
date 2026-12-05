@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
+import type { GroundPosition } from './spawnSlots'
 import { Collider } from './collision'
 import { EYE_HEIGHT, INTRO_FLIGHT_SECONDS, INTRO_SECONDS, WORLD_LIMIT } from './constants'
 import {
@@ -313,4 +314,13 @@ function findCourtyardSpawn(collider: Collider) {
 
   const ground = best ?? { x: 0, y: 0, z: -1.2, score: 0 }
   return new THREE.Vector3(ground.x, ground.y + EYE_HEIGHT, ground.z)
+}
+
+/** Keep the original flight and stair approach, then land at the character's gathering spot. */
+export function arrivalFor(info: WorldInfo, [x, ground, z]: GroundPosition): WorldInfo {
+  const landing = new THREE.Vector3(x, ground + EYE_HEIGHT, z)
+  const { v0, v1, v3 } = info.introDescent
+  const throughStairs = v3.clone()
+  throughStairs.y = Math.max(throughStairs.y, landing.y) + 0.3
+  return { ...info, introDescent: new THREE.CubicBezierCurve3(v0, v1, throughStairs, landing) }
 }

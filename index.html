@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#c5cfc7" />
+    <meta name="theme-color" content="#d9c8dc" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -23,20 +23,72 @@
     />
     <title>Orbit</title>
     <style>
-      html,
-      body {
+      html, body {
         margin: 0;
-        background: #c5cfc7;
-        position: fixed;
-        inset: 0;
-        width: 100dvw;
-        height: 100dvh;
+        width: 100%;
+        height: 100%;
         overflow: hidden;
+        background-color: #d9c8dc;
       }
+      @media (display-mode: standalone) {
+        /* Keep the installed app sized to the full viewport through WebKit resizes. */
+        html { height: max(100%, 100vh); }
+      }
+      body, #root {
+        position: relative;
+      }
+      #root {
+        height: 100%;
+      }
+      #orbit-startup {
+        position: absolute;
+        inset: 0;
+        z-index: 60;
+        display: grid;
+        place-content: center;
+        padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+          max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+        text-align: center;
+        color: #24302c;
+        background: radial-gradient(ellipse at 25% 15%, #f3d6ce, transparent 68%),
+          linear-gradient(155deg, #f6efe8, #ded9e7 65%, #d5e2dc);
+        font: 16px/1.45 "Outfit", system-ui, sans-serif;
+      }
+      #orbit-startup h1 {
+        margin: 0 0 .15em;
+        font: italic 500 clamp(72px, 18vw, 128px)/.9 "Cormorant Garamond", Georgia, serif;
+      }
+      #orbit-startup p { margin: 12px 0; }
+      #orbit-startup a { color: inherit; }
+      #orbit-startup:not(.has-error) a { display: none; }
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="orbit-startup" role="status">
+      <h1>Orbit</h1>
+      <p id="orbit-startup-message">Opening Orbit…</p>
+      <a href="">Reload Orbit</a>
+      <noscript>Enable JavaScript to open Orbit.</noscript>
+    </div>
+    <script>
+      (function () {
+        function showStartupError() {
+          var cover = document.getElementById('orbit-startup')
+          if (!cover) return
+          cover.classList.add('has-error')
+          document.getElementById('orbit-startup-message').textContent =
+            'Orbit couldn’t start. Check your connection and reload the page.'
+        }
+        window.addEventListener('orbit:startup-error', showStartupError)
+        window.setTimeout(showStartupError, 20000)
+      })()
+    </script>
+    <script type="module">
+      import('/src/main.tsx').catch((error) => {
+        console.error('Orbit startup failed', error)
+        window.dispatchEvent(new Event('orbit:startup-error'))
+      })
+    </script>
   </body>
 </html>

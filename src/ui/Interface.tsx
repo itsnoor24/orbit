@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useProgress } from '@react-three/drei'
 import { toggleSoundtrackMuted } from '../audio/soundtrack'
 import { playEffect } from '../audio/effects'
 import type { PerfSample } from '../debug'
 import { debugSink } from '../debug'
 import { input } from '../input'
+import { archetypeIds, type Archetype } from '../experience/characterAssets'
 
 type Phase = 'boot' | 'intro' | 'play'
 
@@ -12,46 +12,43 @@ type Props = {
   phase: Phase
   portrait: boolean
   debug: boolean
-  showInstall: boolean
-  crowd: number
-  onCycleCrowd: () => void
-  onContinue: () => void
-  ready: boolean
-  onEnter: () => void
+  population: number
+  waiting: number
+  onSpawn: (archetype: Archetype) => void
+  onPopulation: (total: number) => void
 }
 
 export function Interface({
   phase,
   portrait,
   debug,
-  showInstall,
-  crowd,
-  onCycleCrowd,
-  onContinue,
-  ready,
-  onEnter,
+  population,
+  waiting,
+  onSpawn,
+  onPopulation,
 }: Props) {
   const visible = phase !== 'boot'
   return (
     <>
-      <Loader phase={phase} showInstall={showInstall} ready={ready} onEnter={onEnter} />
       {visible && !portrait && <SoundToggle />}
       {visible && !portrait && <InboxButton />}
-      {visible && portrait && <PortraitPrompt onContinue={onContinue} />}
       <Joystick enabled={phase === 'play' && !portrait} />
       {phase === 'play' && !portrait && <p className="hint">Drag to look</p>}
-      {visible && !portrait && (
-        <button
-          className={crowd > 0 ? 'crowd-toggle is-on' : 'crowd-toggle'}
-          data-ui="crowd"
-          type="button"
-          onClick={onCycleCrowd}
-          aria-pressed={crowd > 0}
-        >
-          {crowd > 0 ? `NPCs ${crowd}` : 'NPCs'}
-        </button>
+      {import.meta.env.DEV && phase === 'play' && !portrait && (
+        <details className="spawn-controls" data-ui="spawn-controls">
+          <summary>Attendees ({population})</summary>
+          <div aria-label="Spawn one attendee">
+            {archetypeIds.map((id) => <button key={id} type="button" onClick={() => onSpawn(id)}>{id}</button>)}
+          </div>
+          <div aria-label="Set total population">
+            {[1, 10, 25, 50, 100].map((total) => (
+              <button key={total} type="button" onClick={() => onPopulation(total)}>{total === 1 ? 'Reset' : total}</button>
+            ))}
+          </div>
+          {waiting > 0 && <span role="status">{waiting} waiting for a slot</span>}
+        </details>
       )}
-      {debug && visible && <StatsPanel crowd={crowd} />}
+      {debug && visible && <StatsPanel population={population} />}
     </>
   )
 }
@@ -93,62 +90,6 @@ function InboxButton() {
   )
 }
 
-function Loader({
-  phase,
-  showInstall,
-  ready,
-  onEnter,
-}: {
-  phase: Phase
-  showInstall: boolean
-  ready: boolean
-  onEnter: () => void
-}) {
-  const { progress, active } = useProgress()
-  const [mounted, setMounted] = useState(true)
-
-  useEffect(() => {
-    if (phase === 'boot') {
-      setMounted(true)
-      return
-    }
-    const timer = window.setTimeout(() => setMounted(false), 1400)
-    return () => window.clearTimeout(timer)
-  }, [phase])
-
-  if (!mounted) return null
-  const value = phase === 'boot' ? Math.min(100, progress) : 100
-  const waiting = phase === 'boot' && !active && progress === 0
-  const canEnter = phase === 'boot' && ready
-
-  const copy = (
-    <div className="loader-copy">
-      <p className="eyebrow">a quiet place</p>
-      <h1>Orbit</h1>
-      <p className="sub">overgrown, and still</p>
-      {canEnter ? (
-        <span className="enter">Tap anywhere</span>
-      ) : (
-        <div className={waiting ? 'load-line is-waiting' : 'load-line'} aria-hidden="true">
-          <span style={{ width: `${waiting ? 35 : value}%` }} />
-        </div>
-      )}
-      {showInstall && <p className="install-note">Add to Home Screen for the full view</p>}
-    </div>
-  )
-
-  return (
-    <div className={phase === 'boot' ? 'loader' : 'loader is-gone'} role={canEnter ? undefined : 'status'} aria-live={canEnter ? undefined : 'polite'}>
-      {copy}
-      {canEnter && (
-        <button className="enter-hit" type="button" data-ui="enter" onClick={onEnter}>
-          Tap anywhere
-        </button>
-      )}
-    </div>
-  )
-}
-
 function SoundToggle() {
   const [muted, setMuted] = useState(false)
 
@@ -182,21 +123,6 @@ function SoundOffIcon() {
       <path d="M4 10v4h3.2L12 18V6L7.2 10H4z" />
       <path d="M16 10l4 4M20 10l-4 4" />
     </svg>
-  )
-}
-
-function PortraitPrompt({ onContinue }: { onContinue: () => void }) {
-  return (
-    <div className="portrait" data-ui="portrait" role="dialog" aria-label="Rotate your phone">
-      <div className="phone-turn" aria-hidden="true">
-        <span />
-      </div>
-      <h2>Rotate your phone</h2>
-      <p>Orbit opens in landscape.</p>
-      <button className="portrait-continue" type="button" data-ui="continue" onClick={onContinue}>
-        Continue anyway
-      </button>
-    </div>
   )
 }
 
@@ -276,7 +202,7 @@ function Joystick({ enabled }: { enabled: boolean }) {
   )
 }
 
-function StatsPanel({ crowd }: { crowd: number }) {
+function StatsPanel({ population }: { population: number }) {
   const [sample, setSample] = useState<PerfSample | null>(null)
 
   useEffect(() => {
@@ -292,19 +218,7 @@ function StatsPanel({ crowd }: { crowd: number }) {
       <span>{sample ? `${sample.calls} draws` : '— draws'}</span>
       <span>{sample ? `${sample.triangles.toLocaleString('en-US')} tris` : '— tris'}</span>
       <span>{sample ? `dpr ${sample.dpr.toFixed(2)}  shadows ${sample.shadows ? 'on' : 'off'}` : ''}</span>
-      <span>{crowd > 0 ? `${crowd} npcs` : 'npcs off'}</span>
-    </div>
-  )
-}
-
-export function Failure({ message }: { message: string }) {
-  return (
-    <div className="loader failure" role="alert">
-      <div className="loader-copy">
-        <p className="eyebrow">orbit</p>
-        <h1>Paused</h1>
-        <p className="sub">{message}</p>
-      </div>
+      <span>{population} attendees</span>
     </div>
   )
 }

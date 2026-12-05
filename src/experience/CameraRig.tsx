@@ -18,6 +18,8 @@ import {
 import type { WorldInfo } from './buildWorld'
 import type { IntroAtmosphere } from './EveningSky'
 import { grade } from './grade'
+import type { GroundPosition } from './spawnSlots'
+import { DESCENT_SECONDS } from './AttendeeArrival'
 
 const INTRO_START_PROGRESS = INTRO_START_SECONDS / INTRO_SECONDS
 
@@ -26,15 +28,19 @@ type Props = {
   mode: 'boot' | 'intro' | 'play'
   paused: boolean
   introAtmosphere: RefObject<IntroAtmosphere>
+  target: GroundPosition | undefined
+  playerLanded: boolean
+  onArrival: () => void
   onComplete: () => void
 }
 
-export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: Props) {
+export function CameraRig({ info, mode, paused, introAtmosphere, target, playerLanded, onArrival, onComplete }: Props) {
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
   const proxy = useRef({ t: INTRO_START_PROGRESS })
   const tweenRef = useRef<gsap.core.Tween | null>(null)
   const finished = useRef(false)
+  const arriving = useRef(false)
   const pausedRef = useRef(paused)
   const handed = useRef(false)
   const yaw = useRef(0)
@@ -72,6 +78,15 @@ export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: P
       const slope = THREE.MathUtils.lerp(0.08, -0.32, noseDown) + 0.24 * THREE.MathUtils.smoothstep(descent, 0.45, 1)
       look.set(Math.cos(yaw), slope, Math.sin(yaw))
       look.add(camera.position)
+      if (target) {
+        const framing = THREE.MathUtils.smoothstep(descent, 0.45, 0.96)
+        const distance = Math.hypot(target[0] - camera.position.x, target[2] - camera.position.z)
+        if (distance > 0.01) {
+          look.x = THREE.MathUtils.lerp(look.x, camera.position.x + (target[0] - camera.position.x) / distance, framing)
+          look.y = THREE.MathUtils.lerp(look.y, camera.position.y + (target[1] + 0.72 - camera.position.y) / distance, framing)
+          look.z = THREE.MathUtils.lerp(look.z, camera.position.z + (target[2] - camera.position.z) / distance, framing)
+        }
+      }
       camera.up.set(0, 1, 0)
       camera.lookAt(look)
       camera.rotateZ(-bank * 0.45)
@@ -82,7 +97,7 @@ export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: P
         scene.fog.far = grade.fogFar + (17 + 18 * clearing) * (1 - descent)
       }
     },
-    [camera, info, introAtmosphere, look, scene],
+    [camera, info, introAtmosphere, look, scene, target],
   )
 
   const finish = useCallback(() => {
@@ -103,6 +118,7 @@ export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: P
   useEffect(() => {
     if (mode !== 'intro' || !info) return
     finished.current = false
+    arriving.current = false
     handed.current = false
     proxy.current.t = INTRO_START_PROGRESS
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -129,12 +145,25 @@ export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: P
 
   useFrame((_, delta) => {
     if (!info) return
+    if (paused) {
+      velocity.current.set(0, 0, 0)
+      input.lookX = 0
+      input.lookY = 0
+      return
+    }
     const dt = Math.min(delta, 0.05)
 
     if (mode === 'intro' || mode === 'boot') {
-      if (mode === 'intro') applyIntro(proxy.current.t >= 0.999 ? 1 : proxy.current.t)
+      if (mode === 'intro') {
+        const t = proxy.current.t
+        applyIntro(t >= 0.999 ? 1 : t)
+        if (!arriving.current && t >= 1 - (DESCENT_SECONDS + 0.15) / INTRO_SECONDS) {
+          arriving.current = true
+          onArrival()
+        }
+      }
       handed.current = false
-      if (mode === 'intro' && proxy.current.t >= 0.999) finish()
+      if (mode === 'intro' && proxy.current.t >= 0.999 && playerLanded) finish()
       return
     }
 
@@ -156,10 +185,8 @@ export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: P
       handed.current = true
     }
 
-    if (!paused) {
-      targetYaw.current -= input.lookX
-      targetPitch.current = THREE.MathUtils.clamp(targetPitch.current + input.lookY, PITCH_MIN, PITCH_MAX)
-    }
+    targetYaw.current -= input.lookX
+    targetPitch.current = THREE.MathUtils.clamp(targetPitch.current + input.lookY, PITCH_MIN, PITCH_MAX)
     input.lookX = 0
     input.lookY = 0
 
@@ -171,7 +198,7 @@ export function CameraRig({ info, mode, paused, introAtmosphere, onComplete }: P
     forward.set(0, 0, -1).applyQuaternion(quat)
     right.set(1, 0, 0).applyQuaternion(quat)
 
-    const axes = paused ? { x: 0, y: 0 } : movementAxes()
+    const axes = movementAxes()
     const wishX = (right.x * axes.x + forward.x * axes.y) * WALK_SPEED
     const wishZ = (right.z * axes.x + forward.z * axes.y) * WALK_SPEED
     const moving = axes.x !== 0 || axes.y !== 0

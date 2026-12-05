@@ -36,4 +36,6 @@ export function World({ onReady }: Props) {
   return <primitive object={built.root} dispose={null} />
 }
 
-useGLTF.preload(WORLD_URL)
+export function preloadWorld() {
+  useGLTF.preload(WORLD_URL)
+}

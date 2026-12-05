@@ -1,18 +1,25 @@
-import { Suspense, useEffect, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Vector3 } from 'three'
+import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { debugSink, qualitySink } from '../debug'
 import { CameraRig } from './CameraRig'
 import { EveningSky } from './EveningSky'
 import { grade } from './grade'
 import { Lighting } from './Lighting'
 import { Particles } from './Particles'
-import { NpcSuspense } from './Npc'
+import { AttendeeArrival } from './AttendeeArrival'
+import { LOCAL_ATTENDEE_ID, type PlacedAttendee } from './attendees'
+import type { GroundPosition } from './spawnSlots'
 import { World } from './World'
-import type { WorldInfo } from './buildWorld'
+import { arrivalFor, type WorldInfo } from './buildWorld'
+import { archetypeIds, archetypes, characterRig, characterMovement } from './characterAssets'
 
 type SceneProps = {
   info: WorldInfo | null
+  attendees: PlacedAttendee[]
+  cameraPosition: GroundPosition | undefined
+  mobile: boolean
   mode: 'boot' | 'intro' | 'play'
   paused: boolean
   shadows: boolean
@@ -20,15 +27,20 @@ type SceneProps = {
   petals: number
   flies: number
   onReady: (info: WorldInfo) => void
+  onCharactersReady: () => void
   onComplete: () => void
   onLow: () => void
   onHigh: () => void
   onLost: () => void
-  crowd: number
+  selected: PlacedAttendee | undefined
+  onSelect: (id: string) => void
 }
 
 export function Scene({
   info,
+  attendees,
+  cameraPosition,
+  mobile,
   mode,
   paused,
   shadows,
@@ -36,12 +48,19 @@ export function Scene({
   petals,
   flies,
   onReady,
+  onCharactersReady,
   onComplete,
   onLow,
   onHigh,
   onLost,
-  crowd,
+  selected,
+  onSelect,
 }: SceneProps) {
+  const arrival = useMemo(() => info && cameraPosition ? arrivalFor(info, cameraPosition) : null, [info, cameraPosition])
+  const [arriving, setArriving] = useState(false)
+  const [playerLanded, setPlayerLanded] = useState(false)
+  const [reducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const local = attendees.find((attendee) => attendee.id === LOCAL_ATTENDEE_ID)
   const introAtmosphere = useRef({ mist: 1, wind: new Vector3(1, 0, 0) })
   return (
     <>
@@ -52,14 +71,62 @@ export function Scene({
       <Suspense fallback={null}>
         <World onReady={onReady} />
       </Suspense>
-      {info && <NpcSuspense collider={info.collider} crowd={crowd} />}
+      {local && <Suspense fallback={null}>
+        <CharactersReady onReady={onCharactersReady} />
+        {attendees.map((attendee) => <AttendeeArrival
+          key={attendee.id + ':' + attendee.spawnSlotId}
+          attendee={attendee}
+          active={attendee === local ? arriving : mode === 'play'}
+          paused={paused}
+          mobile={mobile}
+          local={attendee === local}
+          reducedMotion={reducedMotion}
+          selected={!paused && attendee.id === selected?.id}
+          onSelect={mode === 'play' && !paused && !selected ? () => onSelect(attendee.id) : undefined}
+          onLand={attendee === local ? () => setPlayerLanded(true) : undefined}
+        />)}
+      </Suspense>}
       <Particles count={petals} flyCount={flies} />
-      <CameraRig info={info} mode={mode} paused={paused} introAtmosphere={introAtmosphere} onComplete={onComplete} />
-      <AdaptiveQuality enabled={mode === 'play'} onLow={onLow} onHigh={onHigh} />
+      <CameraRig info={arrival} target={local?.slot.position} playerLanded={playerLanded} mode={mode} paused={paused || !!selected}
+        introAtmosphere={introAtmosphere} onArrival={() => setArriving(true)} onComplete={onComplete} />
+      <ProfileFraming selected={paused ? undefined : selected} reducedMotion={reducedMotion} />
+      <AdaptiveQuality enabled={mode === 'play' && !paused} onLow={onLow} onHigh={onHigh} />
       <PerfProbe />
       <ContextGuard onLost={onLost} />
     </>
   )
+}
+
+/** Leave room for the profile while the camera stays at the same position and orientation. */
+function ProfileFraming({ selected, reducedMotion }: { selected?: PlacedAttendee; reducedMotion: boolean }) {
+  const point = useMemo(() => new Vector3(), [])
+  useFrame(({ camera }, delta) => {
+    if (!(camera instanceof PerspectiveCamera) || (!selected && !camera.filmOffset)) return
+    const projection = camera.projectionMatrix.elements
+    let target = 0
+    if (selected) {
+      const [x, y, z] = selected.slot.position
+      point.set(x, y + 0.65, z).project(camera)
+      const naturalX = point.x + projection[8]
+      target = Math.max(0, naturalX + 0.14) * camera.getFilmWidth() / projection[0]
+    }
+    const next = reducedMotion ? target : MathUtils.damp(camera.filmOffset, target, 9, delta)
+    camera.filmOffset = Math.abs(next - target) < 0.005 ? target : next
+    camera.updateProjectionMatrix()
+  })
+  return null
+}
+
+const characterUrls = [characterRig, characterMovement, ...archetypeIds.map((id) => archetypes[id].url)]
+
+function CharactersReady({ onReady }: { onReady: () => void }) {
+  useLayoutEffect(onReady, [onReady])
+  return characterUrls.map((url) => <CharacterAsset key={url} url={url} />)
+}
+
+function CharacterAsset({ url }: { url: string }) {
+  useGLTF(url)
+  return null
 }
 
 function AdaptiveQuality({

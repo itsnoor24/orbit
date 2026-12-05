@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { input } from './input'
 
 type Options = {
@@ -9,6 +9,7 @@ type Options = {
 export function useControls({ look, onToggleDebug }: Options) {
   const lookRef = useRef(look)
   const debugRef = useRef(onToggleDebug)
+  const swiped = useRef(false)
   lookRef.current = look
   debugRef.current = onToggleDebug
 
@@ -19,6 +20,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     let lookId = -1
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"]')) return
       if (event.code === 'Backquote') {
         event.preventDefault()
         debugRef.current()
@@ -58,6 +60,8 @@ export function useControls({ look, onToggleDebug }: Options) {
       // The joystick and the buttons are the only regions that do not look.
       if (target?.closest?.('[data-ui]')) return
       if (pointers.has(event.pointerId)) return
+      if (pointers.size === 0) swiped.current = false
+      else swiped.current = true
       const touch = event.pointerType === 'touch'
       pointers.set(event.pointerId, {
         x: event.clientX,
@@ -77,12 +81,14 @@ export function useControls({ look, onToggleDebug }: Options) {
     }
 
     const onPointerMove = (event: PointerEvent) => {
+      if (!lookRef.current) return
       const pointer = pointers.get(event.pointerId)
       if (!pointer) return
       const dx = event.clientX - pointer.x
       const dy = event.clientY - pointer.y
+      const travel = Math.hypot(event.clientX - pointer.originX, event.clientY - pointer.originY)
+      if (travel >= TAP_SLOP) swiped.current = true
       if (pointer.pointerType === 'touch' && !pointer.drag) {
-        const travel = Math.hypot(event.clientX - pointer.originX, event.clientY - pointer.originY)
         if (travel < TAP_SLOP) return
         pointer.drag = true
         pointer.capture?.setPointerCapture?.(event.pointerId)
@@ -113,6 +119,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     }
 
     const blockTouchMove = (event: TouchEvent) => {
+      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"]')) return
       if (event.touches.length > 0) event.preventDefault()
     }
 
@@ -139,6 +146,8 @@ export function useControls({ look, onToggleDebug }: Options) {
       onBlur()
     }
   }, [])
+
+  return useCallback(() => lookRef.current && !swiped.current, [])
 }
 
 function prevent(event: Event) {

@@ -78,3 +78,26 @@ function playFallback(sound: Sound) {
   element.currentTime = 0
   void element.play().catch(() => undefined)
 }
+
+// One quiet chime for a group landing together, using the existing unlocked context.
+let lastArrival = -Infinity
+
+export function playArrival() {
+  const audio = context
+  if (audio?.state !== 'running' || audio.currentTime - lastArrival < 0.25) return
+  const start = audio.currentTime
+  lastArrival = start
+  for (const [frequency, offset, volume] of [[523.25, 0, 0.025], [783.99, 0.045, 0.012], [1046.5, 0.085, 0.008]]) {
+    const tone = audio.createOscillator()
+    const gain = audio.createGain()
+    const at = start + offset
+    tone.frequency.value = frequency
+    gain.gain.setValueAtTime(0.0001, at)
+    gain.gain.exponentialRampToValueAtTime(volume, at + 0.035)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.48)
+    tone.connect(gain).connect(audio.destination)
+    tone.onended = () => { tone.disconnect(); gain.disconnect() }
+    tone.start(at)
+    tone.stop(at + 0.5)
+  }
+}

@@ -99,6 +99,36 @@ export class Collider {
     return false
   }
 
+  /** Find level, unobstructed plaza ground under the entire character footprint. */
+  spawnGround(x: number, z: number): number | null {
+    const surface = (px: number, pz: number) => {
+      this.origin.set(px, 5.5, pz)
+      this.direction.set(0, -1, 0)
+      this.raycaster.near = 0
+      this.raycaster.far = 5.7
+      this.raycaster.firstHitOnly = true
+      this.raycaster.set(this.origin, this.direction)
+      return this.raycaster.intersectObjects(this.meshes, false)[0]
+    }
+    // The flattened cobblestones include faces with downward winding.
+    const floorNormal = (hit: THREE.Intersection) => {
+      const normal = hit.face?.normal.y ?? 0
+      return Math.abs(hit.point.y - 0.1) < 0.001 ? Math.abs(normal) : normal
+    }
+    const ground = surface(x, z)
+    if (!ground || ground.point.y < -0.04 || ground.point.y > 0.15 || floorNormal(ground) < 0.9) return null
+    const y = ground.point.y
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4
+      const px = x + Math.cos(angle) * 0.44
+      const pz = z + Math.sin(angle) * 0.44
+      const edge = surface(px, pz)
+      if (!edge || Math.abs(edge.point.y - y) > 0.065 || floorNormal(edge) < 0.8) return null
+      if (this.blocked(x, z, px, pz, y)) return null
+    }
+    return y
+  }
+
   hasRoom(x: number, z: number, feetY: number): boolean {
     const steps: Array<[number, number]> = [
       [0.46, 0],
