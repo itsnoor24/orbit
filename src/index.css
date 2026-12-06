@@ -205,9 +205,9 @@ button {
   flex-direction: column;
   overflow: hidden;
   top: auto;
-  bottom: calc(16px + env(safe-area-inset-bottom) + var(--orbit-keyboard-inset, 0px));
-  height: min(520px, calc(100dvh - var(--orbit-keyboard-inset, 0px) - 32px));
-  max-height: min(520px, calc(100dvh - var(--orbit-keyboard-inset, 0px) - 32px));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  height: min(520px, calc(100% - 32px));
+  max-height: min(520px, calc(100% - 32px));
 }
 
 .orbit-inbox-header {
@@ -1063,7 +1063,7 @@ button {
     overflow: hidden;
     top: calc(8px + env(safe-area-inset-top));
     right: calc(8px + env(safe-area-inset-right));
-    bottom: calc(8px + env(safe-area-inset-bottom) + var(--orbit-keyboard-inset, 0px));
+    bottom: calc(8px + env(safe-area-inset-bottom));
     width: min(420px, calc(100vw - 96px));
     height: auto;
     max-height: none;
@@ -1110,6 +1110,31 @@ button {
   .hint {
     animation: none;
   }
+}
+
+/* Keyboard open: fit the inbox to the region above the keyboard. The visible
+   region already excludes the keyboard, so no extra inset is added on top. */
+:root[data-orbit-keyboard] .orbit-inbox,
+:root[data-orbit-keyboard] .orbit-inbox.is-thread {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  top: calc(var(--orbit-visible-top, 0px) + 8px + env(safe-area-inset-top));
+  bottom: calc(var(--orbit-keyboard-inset, 0px) + 8px);
+  height: auto;
+  max-height: none;
+}
+
+:root[data-orbit-keyboard] .orbit-inbox-scroll,
+:root[data-orbit-keyboard] .orbit-chat-log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* iOS zooms into any focused text control below 16px. */
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select { font-size: max(16px, 1em); }
 }
 
 .failure-actions {

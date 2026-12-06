@@ -1382,8 +1382,8 @@ function stoneMaterial(
 ) {
   return new THREE.MeshStandardMaterial({
     color,
-    map: map ?? undefined,
-    normalMap: normalMap ?? undefined,
+    map,
+    normalMap,
     roughness,
     metalness: 0.04,
   })

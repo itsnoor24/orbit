@@ -1,4 +1,5 @@
-import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import './viewport'
 import { startSoundtrack } from './audio/soundtrack'
 import { eventSlugFromPath, normalizeEntryUrl } from './eventRoute'
 import { ArrivalCover, Onboarding, RotationCover } from './onboarding/Onboarding'
@@ -51,7 +52,6 @@ type Gate =
   | { status: 'world'; event: OrbitEvent; attendee: Attendee; opensProp?: boolean }
 
 export function App() {
-  useAppViewport()
   const slug = useEventSlug()
   const [gate, setGate] = useState<Gate>({ status: 'loading' })
 
@@ -212,50 +212,6 @@ function WorldEntry({ attendee, eventId, opensProp, onBack }: {
       <Stage local={attendee} eventId={eventId} opensProp={opensProp} portrait={portrait} startedPortrait={startedPortrait} onBack={onBack} />
     </Suspense>
   )
-}
-
-function useAppViewport() {
-  useLayoutEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return
-    const root = document.documentElement
-    const apply = () => {
-      const field = document.activeElement
-      const editing = (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
-        && field.closest('.onboarding-field, .orbit-inbox')
-      const occluded = Math.min(root.clientHeight, window.innerHeight) - viewport.height - viewport.offsetTop
-      if (editing && occluded > 100) {
-        // Keep the frame stable while the keyboard is open. Forms and Inbox
-        // already reserve space for it through the keyboard inset.
-        root.style.setProperty('--orbit-keyboard-inset', `${Math.round(occluded)}px`)
-        return
-      }
-      root.style.removeProperty('--orbit-keyboard-inset')
-      if (viewport.scale === 1 && viewport.width > 1 && viewport.height > 1) {
-        root.style.setProperty('--orbit-viewport-width', `${Math.floor(viewport.width)}px`)
-        root.style.setProperty('--orbit-viewport-height', `${Math.floor(viewport.height)}px`)
-      }
-    }
-    apply()
-    viewport.addEventListener('resize', apply)
-    viewport.addEventListener('scroll', apply)
-    window.addEventListener('focusin', apply)
-    window.addEventListener('focusout', apply)
-    window.addEventListener('resize', apply)
-    window.addEventListener('orientationchange', apply)
-    apply()
-    return () => {
-      viewport.removeEventListener('resize', apply)
-      viewport.removeEventListener('scroll', apply)
-      window.removeEventListener('focusin', apply)
-      window.removeEventListener('focusout', apply)
-      window.removeEventListener('resize', apply)
-      window.removeEventListener('orientationchange', apply)
-      root.style.removeProperty('--orbit-keyboard-inset')
-      root.style.removeProperty('--orbit-viewport-width')
-      root.style.removeProperty('--orbit-viewport-height')
-    }
-  }, [])
 }
 
 class ErrorBoundary extends Component<{ children: ReactNode; onBack?: () => void }, { error: Error | null }> {

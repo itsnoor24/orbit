@@ -46,6 +46,15 @@ body:has(.onboarding-form),
   scrollbar-color: #a38c97 transparent;
 }
 
+/* While the keyboard is open, scroll only within the region above it. The
+   background and frame stay full size, so nothing reflows behind the keyboard. */
+:root[data-orbit-keyboard] .onboarding-scroll {
+  top: var(--orbit-visible-top, 0px);
+  bottom: auto;
+  height: var(--orbit-visible-height, 100%);
+  -webkit-overflow-scrolling: touch;
+}
+
 .onboarding-mist {
   position: absolute;
   inset: -20% -16%;
@@ -90,7 +99,7 @@ body:has(.onboarding-form),
   min-height: 100%;
   margin: auto;
   padding: max(27px, env(safe-area-inset-top)) max(25px, env(safe-area-inset-right))
-    max(env(safe-area-inset-bottom), calc(30px + var(--orbit-keyboard-inset, 0px))) max(25px, env(safe-area-inset-left));
+    max(env(safe-area-inset-bottom), 30px) max(25px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
 }

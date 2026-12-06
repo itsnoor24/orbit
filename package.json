@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "predev": "npm run generate:layout",
     "dev": "vite --host",
     "prebuild": "npm run generate:layout",
     "build": "tsc --noEmit && vite build",

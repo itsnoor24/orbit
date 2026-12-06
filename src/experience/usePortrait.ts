@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { appFrame, viewportChange } from '../viewport'
 
 export function usePortrait() {
   const [active, setActive] = useState(phoneIsPortrait)
@@ -22,7 +23,7 @@ export function usePortrait() {
     refresh()
     window.addEventListener('resize', update)
     window.addEventListener('orientationchange', refresh)
-    window.visualViewport?.addEventListener('resize', update)
+    window.addEventListener(viewportChange, update)
     const media = window.matchMedia('(orientation: portrait)')
     if (media.addEventListener) media.addEventListener('change', refresh)
     else media.addListener(refresh)
@@ -31,7 +32,7 @@ export function usePortrait() {
     return () => {
       window.removeEventListener('resize', update)
       window.removeEventListener('orientationchange', refresh)
-      window.visualViewport?.removeEventListener('resize', update)
+      window.removeEventListener(viewportChange, update)
       if (media.removeEventListener) media.removeEventListener('change', refresh)
       else media.removeListener(refresh)
       screen.orientation?.removeEventListener?.('change', refresh)
@@ -49,7 +50,10 @@ function phoneIsPortrait() {
     (navigator.maxTouchPoints > 0 && window.matchMedia('(pointer: coarse)').matches)
   if (!mobile) return false
 
-  const viewport = window.visualViewport
+  // The app frame ignores the on-screen keyboard; the raw visual viewport
+  // would read a portrait phone with the keyboard open as landscape.
+  const frame = appFrame()
+  const viewport = frame.width && frame.height ? frame : window.visualViewport
   if (viewport) {
     if (viewport.width > viewport.height + 24) return false
     if (viewport.height > viewport.width + 24) return true

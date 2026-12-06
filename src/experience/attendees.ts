@@ -53,50 +53,26 @@ function slotNumber(spawnSlotId: string) {
 }
 
 /**
- * Connectors who joined before campfires keep a courtyard slot number.
- * Stand them at the next open fire so the gathering still appears.
+ * Place people on the server-assigned slot. clusterId is the corner they stand in,
+ * which can differ from their character once their own corner is full.
  */
-function campfireForLegacyConnector(
-  cluster: Cluster,
-  attendee: Attendee,
-  occupied: Set<string>,
-): { prop: PropCluster; slot: SpawnSlot } | undefined {
-  const number = slotNumber(attendee.spawnSlotId)
-  if (attendee.archetype !== 'connector' || number > CLUSTER_SLOT_CAPACITY) return undefined
-  for (const prop of cluster.props) {
-    for (const slot of prop.slots) {
-      if (occupied.has(slot.id)) continue
-      occupied.add(slot.id)
-      return { prop, slot }
-    }
-  }
-  return undefined
-}
-
-/** Place people on the server-assigned slot. A connector from before campfires stands at an open fire. */
 export function placeAttendees(
   clusters: ReadonlyMap<Archetype, Cluster>,
   attendees: readonly Attendee[],
 ): PlacedAttendee[] {
   const placed: PlacedAttendee[] = []
   const seen = new Set<string>()
-  const occupiedFires = new Set(
-    attendees
-      .filter((attendee) => attendee.archetype === 'connector' && slotNumber(attendee.spawnSlotId) > CLUSTER_SLOT_CAPACITY)
-      .map((attendee) => attendee.spawnSlotId),
-  )
   for (const attendee of attendees) {
-    if (seen.has(attendee.id) || attendee.clusterId !== attendee.archetype) continue
+    if (seen.has(attendee.id)) continue
     seen.add(attendee.id)
     const cluster = clusters.get(attendee.clusterId)
     const number = slotNumber(attendee.spawnSlotId)
     if (!cluster || !Number.isInteger(number) || number < 1) continue
-    const legacy = campfireForLegacyConnector(cluster, attendee, occupiedFires)
-    const prop = legacy?.prop ?? cluster.props.find(({ slots }) => slots.some(({ id }) => id === attendee.spawnSlotId))
-    const slot = legacy?.slot ?? (number <= CLUSTER_SLOT_CAPACITY
+    const prop = cluster.props.find(({ slots }) => slots.some(({ id }) => id === attendee.spawnSlotId))
+    const slot = number <= CLUSTER_SLOT_CAPACITY
       ? cluster.slots[number - 1]
-      : prop?.slots.find(({ id }) => id === attendee.spawnSlotId))
-    if (!slot || (!legacy && slot.id !== attendee.spawnSlotId)) continue
+      : prop?.slots.find(({ id }) => id === attendee.spawnSlotId)
+    if (!slot || slot.id !== attendee.spawnSlotId) continue
     placed.push({ ...attendee, slot, prop })
   }
   return placed

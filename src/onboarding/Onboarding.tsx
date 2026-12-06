@@ -14,7 +14,7 @@ function mergeSeed(eventSlug: string, saved: Partial<OnboardingData> | null) {
       ...stored.data,
       fullName: saved.fullName || stored.data.fullName,
       occupation: saved.occupation || stored.data.occupation,
-      bio: saved.bio ?? stored.data.bio,
+      bio: (saved.bio ?? stored.data.bio).slice(0, bioLimit),
       linkedIn: saved.linkedIn || stored.data.linkedIn,
       archetype: saved.archetype ?? stored.data.archetype,
       offering: saved.offering?.length ? saved.offering : stored.data.offering,

@@ -8,6 +8,8 @@ const worldFile = new URL('../public/models/world.glb', import.meta.url)
 const layoutFile = new URL('../src/experience/gardenLayout.json', import.meta.url)
 const server = await createServer({
   configFile: false,
+  cacheDir: 'node_modules/.vite-layout',
+  optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true, ws: false, watch: null },
 })
 

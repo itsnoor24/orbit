@@ -14,7 +14,7 @@ export type OnboardingData = {
 export const fieldLimits = {
   fullName: 80, occupation: 100, linkedIn: 300,
 } as const
-export const bioLimit = 160
+export const bioLimit = 50
 
 const storageKey = 'orbit:onboarding:v2'
 const legacyStorageKey = 'orbit:onboarding:v1'

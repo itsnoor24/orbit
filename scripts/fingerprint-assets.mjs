@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const pack = '/characters/KayKit_Adventurers_2.0_FREE'
 const assets = [
@@ -29,7 +30,7 @@ export function fingerprintAssets() {
         const existing = urls.get(path)
         if (existing) return existing
         const file = new URL(`../public${path}`, import.meta.url)
-        this.addWatchFile(file.pathname)
+        this.addWatchFile(fileURLToPath(file))
         let source = readFileSync(file)
         const ext = posix.extname(path)
         if (ext === '.gltf') {
