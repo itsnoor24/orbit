@@ -132,7 +132,7 @@ export function Scene({
         })}
       </Suspense>}
       <Particles count={petals} flyCount={flies} />
-      <CameraRig info={arrival} target={local?.slot.position} localId={localId} findSelfRequest={findSelfRequest}
+      <CameraRig info={arrival} target={local?.slot.position} face={paused ? undefined : selected?.slot.position} localId={localId} findSelfRequest={findSelfRequest}
         reducedMotion={reducedMotion} playerLanded={playerLanded} mode={mode} paused={paused || !!selected}
         introAtmosphere={introAtmosphere} onArrival={() => setArriving(true)} onComplete={onComplete} />
       <ProfileFraming selected={paused ? undefined : selected} reducedMotion={reducedMotion} />
@@ -153,7 +153,9 @@ function ProfileFraming({ selected, reducedMotion }: { selected?: PlacedAttendee
     if (selected) {
       const [x, y, z] = selected.slot.position
       point.set(x, y + 0.65, z).project(camera)
-      const naturalX = point.x + projection[8]
+      // Behind the camera or far off to the side, a large lens shift skews the whole view.
+      // Cap the shift; the camera rig turns to face off-screen attendees instead.
+      const naturalX = point.z > 1 ? 0 : MathUtils.clamp(point.x + projection[8], -1, 0.3)
       target = Math.max(0, naturalX + 0.14) * camera.getFilmWidth() / projection[0]
     }
     const next = reducedMotion ? target : MathUtils.damp(camera.filmOffset, target, 9, delta)

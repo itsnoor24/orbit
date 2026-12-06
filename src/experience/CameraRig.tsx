@@ -30,6 +30,8 @@ type Props = {
   paused: boolean
   introAtmosphere: RefObject<IntroAtmosphere>
   target: GroundPosition | undefined
+  /** Attendee whose profile is open; the camera turns to them if they are out of view. */
+  face?: GroundPosition
   localId: string
   findSelfRequest: RefObject<boolean>
   reducedMotion: boolean
@@ -39,7 +41,7 @@ type Props = {
 }
 
 export function CameraRig({
-  info, mode, paused, introAtmosphere, target, localId, findSelfRequest, reducedMotion, playerLanded, onArrival, onComplete,
+  info, mode, paused, introAtmosphere, target, face, localId, findSelfRequest, reducedMotion, playerLanded, onArrival, onComplete,
 }: Props) {
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
@@ -61,6 +63,9 @@ export function CameraRig({
   const look = useMemo(() => new THREE.Vector3(), [])
   const euler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), [])
   const quat = useMemo(() => new THREE.Quaternion(), [])
+  const facePoint = useMemo(() => new THREE.Vector3(), [])
+  const lastFace = useRef<GroundPosition | undefined>(undefined)
+  const turning = useRef(false)
 
   pausedRef.current = paused
 
@@ -154,6 +159,34 @@ export function CameraRig({
 
   useFrame((_, delta) => {
     if (!info) return
+    if (face !== lastFace.current) {
+      lastFace.current = face
+      turning.current = false
+      if (face && handed.current && mode === 'play') {
+        // Only turn when the person is off screen, e.g. opened from Discover rather than clicked.
+        facePoint.set(face[0], face[1] + 0.65, face[2]).project(camera)
+        turning.current = facePoint.z > 1 || Math.abs(facePoint.x) > 0.55 || Math.abs(facePoint.y) > 0.8
+      }
+    }
+    if (face && turning.current && handed.current && mode === 'play') {
+      const dx = face[0] - camera.position.x
+      const dz = face[2] - camera.position.z
+      const distance = Math.hypot(dx, dz)
+      if (distance > 0.01) targetYaw.current = Math.atan2(-dx, -dz)
+      targetPitch.current = THREE.MathUtils.clamp(
+        Math.atan2(face[1] + 0.65 - camera.position.y, distance), PITCH_MIN, PITCH_MAX,
+      )
+      const dt = Math.min(delta, 0.05)
+      yaw.current = reducedMotion ? targetYaw.current : dampAngle(yaw.current, targetYaw.current, 6, dt)
+      pitch.current = reducedMotion ? targetPitch.current : THREE.MathUtils.damp(pitch.current, targetPitch.current, 6, dt)
+      euler.set(pitch.current, yaw.current, 0, 'YXZ')
+      camera.quaternion.setFromEuler(euler)
+      focusTime.current = 0
+      velocity.current.set(0, 0, 0)
+      input.lookX = 0
+      input.lookY = 0
+      return
+    }
     if (paused) {
       findSelfRequest.current = false
       if (focusTime.current > 0) {
