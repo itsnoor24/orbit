@@ -1,5 +1,5 @@
 import { archetypeIds, type Archetype } from '../experience/characterAssets'
-import { taxonomy, type TaxonomyId } from './taxonomy'
+import { normalizeTaxonomySelections, type TaxonomyId } from './taxonomy'
 
 export type OnboardingData = {
   fullName: string
@@ -14,6 +14,7 @@ export type OnboardingData = {
 export const fieldLimits = {
   fullName: 80, occupation: 100, linkedIn: 300,
 } as const
+export const bioLimit = 160
 
 const storageKey = 'orbit:onboarding:v2'
 const legacyStorageKey = 'orbit:onboarding:v1'
@@ -21,11 +22,22 @@ const blank: OnboardingData = {
   fullName: '', occupation: '', linkedIn: '', offering: [], seeking: [], archetype: null,
 }
 
-export function readOnboarding(): { data: OnboardingData; step: number; completed: boolean } {
+export function readOnboarding(eventSlug: string): { data: OnboardingData; step: number; completed: boolean } {
   try {
-    const saved = localStorage.getItem(storageKey)
-    const raw = JSON.parse(saved ?? localStorage.getItem(legacyStorageKey) ?? 'null')
-    if (!raw?.data) return { data: blank, step: 0, completed: false }
+    const saved = localStorage.getItem(`${storageKey}:${eventSlug}`)
+    const legacy = JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem(legacyStorageKey) ?? 'null')
+    const raw = JSON.parse(saved ?? 'null')
+    if (!raw?.data) {
+      const seeded = { ...blank }
+      const source = legacy?.data
+      if (source) {
+        for (const key of Object.keys(fieldLimits) as Array<keyof typeof fieldLimits>) {
+          if (typeof source[key] === 'string') seeded[key] = source[key].slice(0, fieldLimits[key])
+        }
+        if (typeof source.bio === 'string') seeded.bio = source.bio.slice(0, bioLimit)
+      }
+      return { data: seeded, step: 0, completed: false }
+    }
     const source = raw.data
     const data: OnboardingData = { ...blank }
     for (const key of Object.keys(fieldLimits) as Array<keyof typeof fieldLimits>) {
@@ -33,13 +45,13 @@ export function readOnboarding(): { data: OnboardingData; step: number; complete
     }
     if (typeof source.bio === 'string') data.bio = source.bio.slice(0, bioLimit)
     if (saved !== null) {
-      data.offering = readSelections(source.offering)
-      data.seeking = readSelections(source.seeking)
+      data.offering = normalizeTaxonomySelections(source.offering)
+      data.seeking = normalizeTaxonomySelections(source.seeking)
     }
     data.archetype = archetypeIds.find((id) => id === source.archetype) ?? null
     const step = Number.isInteger(raw.step) ? Math.max(0, Math.min(4, raw.step)) : 0
     const profileIncomplete = Boolean(validateStep(1, data))
-    const completed = raw.completed === true && !profileIncomplete && data.archetype !== null
+    const completed = raw.completed === true && !profileIncomplete && !validateStep(4, data)
     let resumeStep = step
     if (raw.questionOrder !== 'character-offer-seek' && step > 1) {
       if (completed) resumeStep = 4
@@ -54,15 +66,9 @@ export function readOnboarding(): { data: OnboardingData; step: number; complete
   }
 }
 
-function readSelections(value: unknown): TaxonomyId[] {
-  if (!Array.isArray(value)) return []
-  const selected = new Set(value)
-  return taxonomy.filter(({ id }) => selected.has(id)).map(({ id }) => id)
-}
-
-export function saveOnboarding(data: OnboardingData, step: number, completed = false) {
+export function saveOnboarding(data: OnboardingData, step: number, completed: boolean, eventSlug: string) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ data, step, completed, questionOrder: 'character-offer-seek' }))
+    localStorage.setItem(`${storageKey}:${eventSlug}`, JSON.stringify({ data, step, completed, questionOrder: 'character-offer-seek' }))
   } catch {
     // Storage may be unavailable in private or embedded browsers.
   }
@@ -76,10 +82,10 @@ export function validateStep(step: number, data: OnboardingData) {
     if (!linkedInProfileUrl(data.linkedIn)) return 'Enter a valid LinkedIn URL.'
   }
   if ((step === 2 || step === 4) && !data.archetype) return 'Choose your character.'
+  if ((step === 3 || step === 4) && !data.offering.length) return 'Select at least one thing you can offer.'
+  if (step === 4 && !data.seeking.length) return 'Select at least one thing you are seeking.'
   return ''
 }
-
-export const bioLimit = 320
 
 export function linkedInProfileUrl(value: string) {
   value = value.trim()

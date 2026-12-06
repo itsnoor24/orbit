@@ -4,7 +4,6 @@ import { playEffect } from '../audio/effects'
 import type { PerfSample } from '../debug'
 import { debugSink } from '../debug'
 import { input } from '../input'
-import { archetypeIds, type Archetype } from '../experience/characterAssets'
 
 type Phase = 'boot' | 'intro' | 'play'
 
@@ -13,9 +12,10 @@ type Props = {
   portrait: boolean
   debug: boolean
   population: number
-  waiting: number
-  onSpawn: (archetype: Archetype) => void
-  onPopulation: (total: number) => void
+  notice: string
+  inboxCount: number
+  inboxOpen: boolean
+  onToggleInbox: () => void
 }
 
 export function Interface({
@@ -23,37 +23,25 @@ export function Interface({
   portrait,
   debug,
   population,
-  waiting,
-  onSpawn,
-  onPopulation,
+  notice,
+  inboxCount,
+  inboxOpen,
+  onToggleInbox,
 }: Props) {
   const visible = phase !== 'boot'
   return (
     <>
       {visible && !portrait && <SoundToggle />}
-      {visible && !portrait && <InboxButton />}
-      <Joystick enabled={phase === 'play' && !portrait} />
+      {visible && !portrait && <InboxButton count={inboxCount} open={inboxOpen} onToggle={onToggleInbox} />}
+      {notice && <p className="garden-notice" role="status">{notice}</p>}
+      <Joystick enabled={phase === 'play' && !portrait && !inboxOpen} />
       {phase === 'play' && !portrait && <p className="hint">Drag to look</p>}
-      {import.meta.env.DEV && phase === 'play' && !portrait && (
-        <details className="spawn-controls" data-ui="spawn-controls">
-          <summary>Attendees ({population})</summary>
-          <div aria-label="Spawn one attendee">
-            {archetypeIds.map((id) => <button key={id} type="button" onClick={() => onSpawn(id)}>{id}</button>)}
-          </div>
-          <div aria-label="Set total population">
-            {[1, 10, 25, 50, 100].map((total) => (
-              <button key={total} type="button" onClick={() => onPopulation(total)}>{total === 1 ? 'Reset' : total}</button>
-            ))}
-          </div>
-          {waiting > 0 && <span role="status">{waiting} waiting for a slot</span>}
-        </details>
-      )}
       {debug && visible && <StatsPanel population={population} />}
     </>
   )
 }
 
-function InboxButton() {
+function InboxButton({ count, open, onToggle }: { count: number; open: boolean; onToggle: () => void }) {
   const touchPointer = useRef<number | null>(null)
   const handledTouch = useRef(false)
 
@@ -62,7 +50,8 @@ function InboxButton() {
       className="inbox-icon"
       data-ui="inbox"
       type="button"
-      aria-label="Inbox"
+      aria-label={count ? `Inbox, ${count} unread` : 'Inbox'}
+      aria-expanded={open}
       onPointerDown={(event) => {
         handledTouch.current = false
         touchPointer.current = event.pointerType === 'touch' ? event.pointerId : null
@@ -80,12 +69,14 @@ function InboxButton() {
       onClick={(event) => {
         if (event.detail === 0 || !handledTouch.current) playEffect('toggle')
         handledTouch.current = false
+        onToggle()
       }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
         <path d="m4.3 7 6.5 5.1a2 2 0 0 0 2.4 0L19.7 7" />
       </svg>
+      {count > 0 && <span className="inbox-count">{count}</span>}
     </button>
   )
 }

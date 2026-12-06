@@ -20,7 +20,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     let lookId = -1
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"]')) return
+      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"]')) return
       if (event.code === 'Backquote') {
         event.preventDefault()
         debugRef.current()
@@ -57,7 +57,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     const onPointerDown = (event: PointerEvent) => {
       if (!lookRef.current) return
       const target = event.target as HTMLElement | null
-      // The joystick and the buttons are the only regions that do not look.
+      // UI gestures belong to the control where they started.
       if (target?.closest?.('[data-ui]')) return
       if (pointers.has(event.pointerId)) return
       if (pointers.size === 0) swiped.current = false
@@ -119,7 +119,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     }
 
     const blockTouchMove = (event: TouchEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"]')) return
+      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"]')) return
       if (event.touches.length > 0) event.preventDefault()
     }
 

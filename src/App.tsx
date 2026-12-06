@@ -1,9 +1,16 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { startSoundtrack } from './audio/soundtrack'
+import { eventSlugFromPath, normalizeEntryUrl } from './eventRoute'
 import { ArrivalCover, Onboarding, RotationCover } from './onboarding/Onboarding'
-import { LOCAL_ATTENDEE_ID, type Attendee } from './experience/attendees'
+import type { OnboardingData } from './onboarding/data'
+import type { Attendee } from './experience/attendees'
 import { usePortrait } from './experience/usePortrait'
+import { ensureSession, currentUser } from './supabase/auth'
+import { getLiveEvent, getProfile, joinEvent, loadOwnAttendance, saveProfile, type OrbitEvent } from './supabase/api'
+import { supabaseConfigured } from './supabase/client'
 import { Failure } from './ui/Failure'
+
+if (typeof window !== 'undefined') normalizeEntryUrl()
 
 const Stage = lazy(async () => {
   let timer: number | undefined
@@ -19,34 +26,172 @@ const Stage = lazy(async () => {
   }
 })
 
+type Gate =
+  | { status: 'loading' }
+  | { status: 'missing' }
+  | { status: 'failed'; message: string }
+  | { status: 'onboarding'; event: OrbitEvent; seed: Partial<OnboardingData> | null }
+  | { status: 'world'; event: OrbitEvent; attendee: Attendee; opensProp?: boolean }
+
 export function App() {
   useKeyboardInset()
-  const [attendee, setAttendee] = useState<Attendee | null>(null)
-  const back = () => setAttendee(null)
-  return (
-    <ErrorBoundary key={attendee ? 'world' : 'onboarding'} onBack={attendee ? back : undefined}>
-      {attendee ? (
-        <WorldEntry attendee={attendee} onBack={back} />
-      ) : <Onboarding onEnter={(data) => {
-        if (!data.archetype) return
-        const { archetype, ...profile } = data
-        setAttendee({ id: LOCAL_ATTENDEE_ID, archetype, profile })
-        try {
-          startSoundtrack()
-        } catch (error) {
-          console.warn('Orbit soundtrack could not start', error)
+  const slug = useEventSlug()
+  const [gate, setGate] = useState<Gate>({ status: 'loading' })
+
+  useEffect(() => {
+    if (!slug) return
+    let cancel = false
+    setGate({ status: 'loading' })
+    void (async () => {
+      try {
+        if (!supabaseConfigured) {
+          if (!cancel) setGate({ status: 'failed', message: 'Add the Supabase URL and publishable key to .env, then reload Orbit.' })
+          return
         }
-      }} />}
+        const event = await getLiveEvent(slug)
+        if (cancel) return
+        if (!event) {
+          setGate({ status: 'missing' })
+          return
+        }
+        const user = await currentUser()
+        if (cancel) return
+        if (!user) {
+          setGate({ status: 'onboarding', event, seed: null })
+          return
+        }
+        const [profile, attendance] = await Promise.all([
+          getProfile(user.id),
+          loadOwnAttendance(event.id, user.id),
+        ])
+        if (cancel) return
+        if (attendance) {
+          setGate({ status: 'world', event, attendee: attendance })
+          return
+        }
+        setGate({
+          status: 'onboarding',
+          event,
+          seed: profile ? {
+            fullName: profile.fullName,
+            occupation: profile.occupation,
+            bio: profile.bio,
+            linkedIn: profile.linkedIn,
+          } : null,
+        })
+      } catch (error) {
+        console.error(error)
+        if (!cancel) setGate({ status: 'failed', message: 'Orbit could not reach the garden. Check your connection and try again.' })
+      }
+    })()
+    return () => { cancel = true }
+  }, [slug])
+
+  useEffect(() => {
+    if (gate.status !== 'world') return
+    try {
+      startSoundtrack()
+    } catch (error) {
+      console.warn('Orbit soundtrack could not start', error)
+    }
+  }, [gate.status])
+
+  async function enter(data: OnboardingData) {
+    if (gate.status !== 'onboarding') return
+    const event = gate.event
+    try {
+      startSoundtrack()
+    } catch (error) {
+      console.warn('Orbit soundtrack could not start', error)
+    }
+    const user = await ensureSession()
+    await saveProfile(user.id, data)
+    const placed = await joinEvent(event.slug, data)
+    const profile = await getProfile(user.id)
+    setGate({
+      status: 'world',
+      event,
+      opensProp: placed.opensProp,
+      attendee: {
+        id: user.id,
+        archetype: placed.archetype,
+        clusterId: placed.clusterId,
+        spawnSlotId: placed.spawnSlotId,
+        profile: {
+          fullName: profile?.fullName || data.fullName,
+          occupation: profile?.occupation || data.occupation,
+          bio: profile?.bio ?? data.bio,
+          linkedIn: profile?.linkedIn || data.linkedIn,
+          offering: placed.offering,
+          seeking: placed.seeking,
+        },
+      },
+    })
+  }
+
+  const world = gate.status === 'world'
+  return (
+    <ErrorBoundary key={world ? 'world' : 'onboarding'} onBack={world ? () => {
+      setGate({
+        status: 'onboarding',
+        event: gate.event,
+        seed: {
+          ...gate.attendee.profile,
+          archetype: gate.attendee.archetype,
+          offering: gate.attendee.profile?.offering ?? [],
+          seeking: gate.attendee.profile?.seeking ?? [],
+        },
+      })
+    } : undefined}>
+      {!slug ? (
+        <Failure message="Open an event link such as /event/hackai-2026." />
+      ) : gate.status === 'loading' ? (
+        <ArrivalCover />
+      ) : gate.status === 'missing' ? (
+        <Failure message="This event link does not open a live Orbit. Try /event/hackai-2026." />
+      ) : gate.status === 'failed' ? (
+        <Failure message={gate.message} />
+      ) : gate.status === 'world' ? (
+        <WorldEntry key={gate.event.id} attendee={gate.attendee} eventId={gate.event.id} opensProp={gate.opensProp} onBack={() => {
+          setGate({
+            status: 'onboarding',
+            event: gate.event,
+            seed: {
+              ...gate.attendee.profile,
+              archetype: gate.attendee.archetype,
+              offering: gate.attendee.profile?.offering ?? [],
+              seeking: gate.attendee.profile?.seeking ?? [],
+            },
+          })
+        }} />
+      ) : (
+        <Onboarding eventSlug={gate.event.slug} savedProfile={gate.seed} onEnter={enter} />
+      )}
     </ErrorBoundary>
   )
 }
 
-function WorldEntry({ attendee, onBack }: { attendee: Attendee; onBack: () => void }) {
+function useEventSlug() {
+  const [slug, setSlug] = useState(() => eventSlugFromPath(window.location.pathname))
+  useEffect(() => {
+    const sync = () => setSlug(eventSlugFromPath(window.location.pathname))
+    window.addEventListener('popstate', sync)
+    return () => window.removeEventListener('popstate', sync)
+  }, [])
+  return slug
+}
+
+function WorldEntry({ attendee, eventId, opensProp, onBack }: {
+  attendee: Attendee
+  eventId: string
+  opensProp?: boolean
+  onBack: () => void
+}) {
   const portrait = usePortrait()
   const [startedPortrait] = useState(portrait)
   return (
     <Suspense fallback={portrait || startedPortrait ? <RotationCover /> : <ArrivalCover />}>
-      <Stage local={attendee} portrait={portrait} startedPortrait={startedPortrait} onBack={onBack} />
+      <Stage local={attendee} eventId={eventId} opensProp={opensProp} portrait={portrait} startedPortrait={startedPortrait} onBack={onBack} />
     </Suspense>
   )
 }
@@ -60,7 +205,6 @@ function useKeyboardInset() {
       const field = document.activeElement
       const editing = (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.closest('.onboarding-field')
       const occluded = root.clientHeight - viewport.height - viewport.offsetTop
-      // Keep the display full-bleed. Only make extra scroll space for a keyboard covering the form.
       if (editing && occluded > 100) root.style.setProperty('--orbit-keyboard-inset', `${occluded}px`)
       else root.style.removeProperty('--orbit-keyboard-inset')
     }

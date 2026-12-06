@@ -2,6 +2,16 @@ import * as THREE from 'three'
 import { BODY_RADIUS, STEP_HEIGHT } from './constants'
 
 const BODY_HEIGHTS = [0.48, 0.98, 1.4]
+// East edge of the circular plaza where the straight stair approach begins.
+const STAIR_APPROACH_START_X = 7
+/** The courtyard cobbles are flattened onto this height, and some of those faces wind downward. */
+const FLAT_COBBLE_Y = 0.1
+
+/** Up-facing amount. The flattened cobblestone sheet counts even when its winding is flipped. */
+function upNormal(hit: THREE.Intersection) {
+  const ny = hit.face?.normal.y ?? 0
+  return Math.abs(hit.point.y - FLAT_COBBLE_Y) < 0.001 ? Math.abs(ny) : ny
+}
 
 /**
  * Raycasts against a handful of merged solid meshes.
@@ -12,7 +22,11 @@ export class Collider {
   private readonly origin = new THREE.Vector3()
   private readonly direction = new THREE.Vector3()
 
-  constructor(readonly meshes: THREE.Mesh[], private readonly stairs: ReadonlySet<THREE.Object3D>) {
+  constructor(
+    readonly meshes: THREE.Mesh[],
+    private readonly stairs: ReadonlySet<THREE.Object3D>,
+    private readonly stairBounds?: THREE.Box3 | null,
+  ) {
     this.raycaster.firstHitOnly = false
   }
 
@@ -27,8 +41,7 @@ export class Collider {
     const hits = this.raycaster.intersectObjects(this.meshes, false)
     const ys: number[] = []
     for (const hit of hits) {
-      const ny = hit.face?.normal.y ?? 0
-      if (ny > 0.7) ys.push(hit.point.y)
+      if (upNormal(hit) > 0.7) ys.push(hit.point.y)
     }
     return ys
   }
@@ -49,9 +62,8 @@ export class Collider {
     let stairGround: number | null = null
     let bestDistance = Infinity
     for (const hit of hits) {
-      const ny = hit.face?.normal.y ?? 0
       const onStairs = this.stairs.has(hit.object)
-      if (ny < (onStairs ? 0.05 : 0.55)) continue
+      if (upNormal(hit) < (onStairs ? 0.05 : 0.55)) continue
       const y = hit.point.y
       const delta = y - feetY
       if (delta > STEP_HEIGHT) continue
@@ -90,8 +102,7 @@ export class Collider {
         this.raycaster.set(this.origin, this.direction)
         const hit = this.raycaster.intersectObjects(this.meshes, false)[0]
         if (!hit || hit.distance > reach) continue
-        const ny = hit.face?.normal.y ?? 0
-        if (ny > 0.62) continue
+        if (upNormal(hit) > 0.62) continue
         if (hit.point.y - feetY <= STEP_HEIGHT) continue
         return true
       }
@@ -99,8 +110,26 @@ export class Collider {
     return false
   }
 
-  /** Find level, unobstructed plaza ground under the entire character footprint. */
-  spawnGround(x: number, z: number): number | null {
+  /** Flat cobblestone under the whole footprint. Props and the camera landing use this. */
+  spawnGround(x: number, z: number, radius = 0.44): number | null {
+    return this.standAt(x, z, radius, { minY: -0.04, maxY: 0.15, normal: 0.9, edgeNormal: 0.8, edge: 0.065 })
+  }
+
+  /** Cobble or the mossy lawn. Gentle slopes are fine; walls and steps are not. */
+  lawnGround(x: number, z: number, radius = 0.4): number | null {
+    return this.standAt(x, z, radius, { minY: -0.28, maxY: 0.34, normal: 0.6, edgeNormal: 0.5, edge: 0.2 })
+  }
+
+  private standAt(
+    x: number,
+    z: number,
+    radius: number,
+    limits: { minY: number; maxY: number; normal: number; edgeNormal: number; edge: number },
+  ): number | null {
+    const stairs = this.stairBounds
+    if (stairs && x + radius >= STAIR_APPROACH_START_X &&
+      z + radius >= stairs.min.z && z - radius <= stairs.max.z) return null
+
     const surface = (px: number, pz: number) => {
       this.origin.set(px, 5.5, pz)
       this.direction.set(0, -1, 0)
@@ -110,20 +139,15 @@ export class Collider {
       this.raycaster.set(this.origin, this.direction)
       return this.raycaster.intersectObjects(this.meshes, false)[0]
     }
-    // The flattened cobblestones include faces with downward winding.
-    const floorNormal = (hit: THREE.Intersection) => {
-      const normal = hit.face?.normal.y ?? 0
-      return Math.abs(hit.point.y - 0.1) < 0.001 ? Math.abs(normal) : normal
-    }
     const ground = surface(x, z)
-    if (!ground || ground.point.y < -0.04 || ground.point.y > 0.15 || floorNormal(ground) < 0.9) return null
+    if (!ground || ground.point.y < limits.minY || ground.point.y > limits.maxY || upNormal(ground) < limits.normal) return null
     const y = ground.point.y
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4
-      const px = x + Math.cos(angle) * 0.44
-      const pz = z + Math.sin(angle) * 0.44
+      const px = x + Math.cos(angle) * radius
+      const pz = z + Math.sin(angle) * radius
       const edge = surface(px, pz)
-      if (!edge || Math.abs(edge.point.y - y) > 0.065 || floorNormal(edge) < 0.8) return null
+      if (!edge || Math.abs(edge.point.y - y) > limits.edge || upNormal(edge) < limits.edgeNormal) return null
       if (this.blocked(x, z, px, pz, y)) return null
     }
     return y

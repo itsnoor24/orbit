@@ -1,23 +1,17 @@
 import { useState } from 'react'
 import { playEffect } from '../audio/effects'
-import { taxonomy, taxonomyCategories, type TaxonomyCategory, type TaxonomyId } from './taxonomy'
-
-const categories = (Object.keys(taxonomyCategories) as TaxonomyCategory[]).map((category) => ({
-  id: category,
-  label: taxonomyCategories[category],
-  options: taxonomy.filter((option) => option.category === category),
-}))
+import { taxonomyGroups, type TaxonomyCategory, type TaxonomyId } from './taxonomy'
 
 export function TaxonomyPicker({ mode, value, onChange }: {
   mode: 'offering' | 'seeking'
   value: TaxonomyId[]
   onChange: (value: TaxonomyId[]) => void
 }) {
-  const [expanded, setExpanded] = useState<TaxonomyCategory[]>(() => categories.map(({ id }) => id))
+  const [expanded, setExpanded] = useState<TaxonomyCategory[]>(() => taxonomyGroups.map(({ id }) => id))
 
   return (
     <div className="taxonomy-categories">
-      {categories.map(({ id, label, options }) => {
+      {taxonomyGroups.map(({ id, label, options }) => {
         const open = expanded.includes(id)
         const headingId = `${mode}-${id}-heading`
         const panelId = `${mode}-${id}-options`

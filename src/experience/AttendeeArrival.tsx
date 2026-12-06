@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import {
@@ -19,7 +19,7 @@ const sparks = new Float32Array(Array.from({ length: 10 }, (_, index) => {
   const radius = 0.24 + (index % 4) * 0.09
   return [Math.cos(angle) * radius, 0.04 + (index % 5) * 0.052, Math.sin(angle) * radius]
 }).flat())
-const sparkGeometry = new BufferGeometry().setAttribute('position', new BufferAttribute(sparks, 3))
+export const sparkGeometry = new BufferGeometry().setAttribute('position', new BufferAttribute(sparks, 3))
 const rippleGeometry = new RingGeometry(0.48, 0.54, 28)
 
 function softSparkTexture() {
@@ -38,16 +38,19 @@ function softSparkTexture() {
   return texture
 }
 
-const sparkTexture = softSparkTexture()
+export const sparkTexture = softSparkTexture()
 
-export function AttendeeArrival({ attendee, active, paused, mobile, local, reducedMotion, selected, onSelect, onLand }: {
+export function AttendeeArrival({ attendee, descend, active, paused, mobile, local, reducedMotion, selected, discoveryReady, dimmed, onSelect, onLand }: {
   attendee: PlacedAttendee
+  descend: boolean
   active: boolean
   paused: boolean
   mobile: boolean
   local: boolean
   reducedMotion: boolean
   selected: boolean
+  discoveryReady: Map<string, RefObject<boolean>>
+  dimmed: boolean
   onSelect?: () => void
   onLand?: () => void
 }) {
@@ -56,11 +59,19 @@ export function AttendeeArrival({ attendee, active, paused, mobile, local, reduc
   const rippleMaterial = useRef<MeshBasicMaterial>(null)
   const particles = useRef<Points>(null)
   const particleMaterial = useRef<PointsMaterial>(null)
-  const elapsed = useRef(0)
-  const landed = useRef(false)
+  const elapsed = useRef(descend ? 0 : DESCENT_SECONDS + AFTERGLOW_SECONDS + 1)
+  const landed = useRef(!descend)
+  const settled = useRef(!descend)
   const { slot, archetype } = attendee
+  const displayName = local ? 'You' : (attendee.profile?.fullName || '')
   const color = archetypes[archetype].color
   const landing = useGLTF(characterMovement).animations.find((clip) => clip.name === 'Jump_Land')
+
+  useLayoutEffect(() => {
+    if (!active || local) return
+    discoveryReady.set(attendee.id, settled)
+    return () => { discoveryReady.delete(attendee.id) }
+  }, [active, attendee.id, discoveryReady, local])
 
   useFrame((_, delta) => {
     if (!active || paused || !body.current || elapsed.current > DESCENT_SECONDS + AFTERGLOW_SECONDS) return
@@ -77,6 +88,7 @@ export function AttendeeArrival({ attendee, active, paused, mobile, local, reduc
     }
 
     const glow = Math.min((elapsed.current - DESCENT_SECONDS) / AFTERGLOW_SECONDS, 1)
+    if (glow === 1) settled.current = true
     if (ripple.current && rippleMaterial.current) {
       ripple.current.visible = glow < 1
       ripple.current.scale.setScalar(0.25 + glow * 1.35)
@@ -92,12 +104,12 @@ export function AttendeeArrival({ attendee, active, paused, mobile, local, reduc
 
   return (
     <group name={local ? 'player-avatar' : attendee.id} position={slot.position} visible={active}>
-      <group ref={body} position-y={4.3}>
+      <group ref={body} position-y={descend ? 4.3 : 0}>
         <Npc archetype={archetype} position={[0, 0, 0]} anchor={slot.position} yaw={slot.yaw}
-          phase={slot.idlePhase} landed={landed} landingClip={landing} mobile={mobile} local={local} onSelect={onSelect} />
-        {(local || selected) && attendee.profile?.fullName && <AttendeeNameplate
-          displayName={attendee.profile.fullName} archetype={archetype} landed={landed}
-          paused={paused} reducedMotion={reducedMotion}
+          phase={slot.idlePhase} landed={landed} landingClip={landing} mobile={mobile} local={local}
+          settled={!descend} onSelect={onSelect} dimmed={dimmed} discoveryReady={settled} reducedMotion={reducedMotion} />
+        {displayName && <AttendeeNameplate
+          displayName={displayName} archetype={archetype} paused={paused} reducedMotion={reducedMotion}
         />}
       </group>
       {selected && <SelectionAura color={color} reducedMotion={reducedMotion} />}

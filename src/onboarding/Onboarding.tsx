@@ -2,21 +2,43 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { playEffect, prepareEffects } from '../audio/effects'
 import { CharacterPicker } from './CharacterPicker'
 import { TaxonomyPicker } from './TaxonomyPicker'
-import { bioLimit, fieldLimits, readOnboarding, saveOnboarding, validateStep, type OnboardingData } from './data'
+import { bioLimit, fieldLimits, linkedInProfileUrl, readOnboarding, saveOnboarding, validateStep, type OnboardingData } from './data'
 import './onboarding.css'
+
+function mergeSeed(eventSlug: string, saved: Partial<OnboardingData> | null) {
+  const stored = readOnboarding(eventSlug)
+  if (!saved) return stored
+  return {
+    ...stored,
+    data: {
+      ...stored.data,
+      fullName: saved.fullName || stored.data.fullName,
+      occupation: saved.occupation || stored.data.occupation,
+      bio: saved.bio ?? stored.data.bio,
+      linkedIn: saved.linkedIn || stored.data.linkedIn,
+      archetype: saved.archetype ?? stored.data.archetype,
+      offering: saved.offering?.length ? saved.offering : stored.data.offering,
+      seeking: saved.seeking?.length ? saved.seeking : stored.data.seeking,
+    },
+  }
+}
 
 const headings = [
   'Discover people in your',
   'Tell us about yourself.',
-  'Who are you in this world?',
+  'Who are you?',
   'What can you offer?',
   'What are you seeking?',
 ]
 
-export function Onboarding({ onEnter }: { onEnter: (data: OnboardingData) => void }) {
-  const [initial] = useState(readOnboarding)
+export function Onboarding({ eventSlug, savedProfile = null, onEnter }: {
+  eventSlug: string
+  savedProfile?: Partial<OnboardingData> | null
+  onEnter: (data: OnboardingData) => void | Promise<void>
+}) {
+  const [initial] = useState(() => mergeSeed(eventSlug, savedProfile))
   const [data, setData] = useState(initial.data)
-  const [step, setStep] = useState(initial.step)
+  const [step, setStep] = useState(() => !initial.data.offering.length ? Math.min(initial.step, 3) : initial.step)
   const [error, setError] = useState('')
   const [entering, setEntering] = useState(false)
   const [completed, setCompleted] = useState(initial.completed)
@@ -25,8 +47,9 @@ export function Onboarding({ onEnter }: { onEnter: (data: OnboardingData) => voi
   const navigated = useRef(false)
   const choosingCharacter = step === 2
   const selectionMode = step === 3 ? 'offering' : step === 4 ? 'seeking' : null
+  const selectionError = selectionMode ? validateStep(step, data) : ''
 
-  useEffect(() => { saveOnboarding(data, step, completed) }, [data, step, completed])
+  useEffect(() => { saveOnboarding(data, step, completed, eventSlug) }, [data, step, completed, eventSlug])
   useEffect(() => {
     if (!navigated.current) return
     panel.current?.scrollTo(0, 0)
@@ -61,12 +84,15 @@ export function Onboarding({ onEnter }: { onEnter: (data: OnboardingData) => voi
       fullName: data.fullName.trim(),
       occupation: data.occupation.trim(),
       bio: data.bio?.trim() || undefined,
-      linkedIn: data.linkedIn.trim(),
+      linkedIn: linkedInProfileUrl(data.linkedIn) ?? data.linkedIn.trim(),
     }
-    if (profile.linkedIn && !profile.linkedIn.includes('://')) profile.linkedIn = `https://${profile.linkedIn}`
-    saveOnboarding(profile, step, true)
+    saveOnboarding(profile, step, true, eventSlug)
     setEntering(true)
-    onEnter(profile)
+    void Promise.resolve(onEnter(profile)).catch((reason: unknown) => {
+      setEntering(false)
+      setCompleted(false)
+      setError(reason instanceof Error ? reason.message : 'Orbit could not save your profile.')
+    })
   }
 
   function field(key: keyof typeof fieldLimits, label: string, options: {
@@ -111,14 +137,18 @@ export function Onboarding({ onEnter }: { onEnter: (data: OnboardingData) => voi
                   <label className="onboarding-field">
                     <span>Short bio (optional)</span>
                     <textarea name="bio" rows={2} value={data.bio ?? ''} maxLength={bioLimit}
+                      aria-describedby="onboarding-bio-limit"
                       onChange={(event) => update('bio', event.target.value)} />
+                    <small id="onboarding-bio-limit" className="onboarding-field-count">
+                      {data.bio?.length ?? 0}/{bioLimit} characters
+                    </small>
                   </label>
                 </div>
               )}
               {selectionMode && (
                 <>
                   <p className="taxonomy-subtitle">
-                    {selectionMode === 'offering' ? 'Meaningful connections go both ways.' : 'Great things are rarely built alone.'}
+                    {selectionMode === 'offering' ? 'Select at least one thing you can offer.' : 'Select at least one thing you are seeking.'}
                   </p>
                   <TaxonomyPicker mode={selectionMode} value={data[selectionMode]} onChange={(value) => update(selectionMode, value)} />
                 </>
@@ -131,7 +161,7 @@ export function Onboarding({ onEnter }: { onEnter: (data: OnboardingData) => voi
             {error && <p className="onboarding-error" role="alert">{error}</p>}
             <footer className="onboarding-actions">
               {step > 0 && <button type="button" className="onboarding-back" onClick={() => { playEffect('toggle'); navigate(step - 1) }}>‹ <span>Back</span></button>}
-              <button type="submit" disabled={choosingCharacter && !data.archetype} className={`onboarding-primary${step === 4 ? ' onboarding-enter' : step > 0 ? ' onboarding-continue' : ''}`}
+              <button type="submit" disabled={(choosingCharacter && !data.archetype) || Boolean(selectionError)} className={`onboarding-primary${step === 4 ? ' onboarding-enter' : step > 0 ? ' onboarding-continue' : ''}`}
               >
                 {step === 0 ? 'Start' : step === 4 ? 'Enter Orbit' : 'Continue'}
                 {(step === 0 || step === 4) && <span aria-hidden="true">→</span>}

@@ -228,7 +228,7 @@ export function buildWorld(source: THREE.Object3D): BuiltWorld {
     }
   }
 
-  const collider = new Collider(colliders, stairColliders)
+  const collider = new Collider(colliders, stairColliders, stairBounds)
   const maxWalkX = Math.max(WORLD_LIMIT.maxX, ...Array.from(stairColliders, ({ geometry }) => geometry.boundingBox!.max.x))
   const info = chooseViewpoint(collider, maxWalkX, stairBounds)
   const result = { root, info }
@@ -279,10 +279,12 @@ function chooseViewpoint(collider: Collider, maxWalkX: number, stairs?: THREE.Bo
   const approach = stairTop.clone().add(new THREE.Vector3(6, 2.5, 0))
   const descentTangent = approach.clone().sub(landing).multiplyScalar(0.44)
   const flightTangent = descentTangent.clone().multiplyScalar(INTRO_FLIGHT_SECONDS / (INTRO_SECONDS - INTRO_FLIGHT_SECONDS))
+  const flightExitHandle = approach.clone().add(flightTangent)
+  // Keep moving toward the staircase along X while the flight curves onto its centerline.
   const introFlight = new THREE.CubicBezierCurve3(
-    stairTop.clone().add(new THREE.Vector3(4, 29, -52)),
-    stairTop.clone().add(new THREE.Vector3(43, 29, -52)),
-    approach.clone().add(flightTangent),
+    new THREE.Vector3(flightExitHandle.x + 24, stairTop.y + 29, stairTop.z - 52),
+    new THREE.Vector3(flightExitHandle.x + 10, stairTop.y + 29, stairTop.z - 36),
+    flightExitHandle,
     approach,
   )
   const introDescent = new THREE.CubicBezierCurve3(

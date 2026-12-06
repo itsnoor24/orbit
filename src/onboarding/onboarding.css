@@ -6,13 +6,13 @@ body:has(.onboarding-form),
 
 .onboarding {
   color-scheme: light;
-  --onboarding-ink: #24302c;
-  --onboarding-muted: #575653;
-  --onboarding-rose: #86584f;
-  --onboarding-focus: #745c78;
-  --onboarding-line: rgba(102, 75, 74, .23);
-  --onboarding-glass: rgba(255, 250, 244, .58);
-  --onboarding-display: "Cormorant Garamond", "Iowan Old Style", Palatino, Georgia, serif;
+  --onboarding-ink: var(--ink);
+  --onboarding-muted: var(--orbit-muted);
+  --onboarding-rose: var(--orbit-rose);
+  --onboarding-focus: var(--orbit-focus);
+  --onboarding-line: var(--orbit-glass-line);
+  --onboarding-glass: var(--orbit-glass);
+  --onboarding-display: var(--orbit-display);
   position: absolute;
   inset: 0;
   z-index: 30;
@@ -179,6 +179,11 @@ body:has(.onboarding-form),
   transition: background .25s, border-color .25s;
 }
 .onboarding-field textarea { resize: vertical; }
+.onboarding-field-count {
+  justify-self: end;
+  color: var(--onboarding-muted);
+  font-size: 12px;
+}
 .onboarding-field input:focus,
 .onboarding-field textarea:focus {
   border-color: #9e747f;
@@ -438,15 +443,15 @@ body:has(.onboarding-form),
 .onboarding-primary:hover { box-shadow: inset 0 1px 0 #fffdf7, 0 5px 23px #be8d6780; transform: translateY(-1px); }
 .onboarding-primary:active { transform: translateY(1px); }
 .onboarding-primary.onboarding-continue {
-  background: #383635;
-  border-color: #383635;
-  color: #FFF6EB;
+  background: var(--orbit-charcoal);
+  border-color: var(--orbit-charcoal);
+  color: var(--orbit-ivory);
   box-shadow: none;
 }
 .onboarding-primary.onboarding-enter {
-  border-color: #69577D;
-  color: #FFF6EB;
-  background: #69577D;
+  border-color: var(--orbit-plum);
+  color: var(--orbit-ivory);
+  background: var(--orbit-plum);
   box-shadow: none;
 }
 .onboarding-step-0 .onboarding-primary {
@@ -643,7 +648,7 @@ body:has(.onboarding-form),
   100% { opacity: 0; transform: translateY(-12px) scale(1.15); }
 }
 
-.onboarding-character .onboarding-primary:disabled {
+.onboarding-primary:disabled {
   opacity: .46;
   cursor: default;
   transform: none;

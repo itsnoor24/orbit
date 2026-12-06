@@ -1,17 +1,16 @@
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { Box3, CanvasTexture, MathUtils, SRGBColorSpace, type Sprite } from 'three'
+import { Box3, CanvasTexture, SRGBColorSpace, type Sprite } from 'three'
 import { archetypes, type Archetype } from './characterAssets'
 import { WORLD_CHARACTER_SCALE } from './Npc'
 
 const NO_RAYCAST = () => undefined
 const FONT = '500 36px system-ui, sans-serif'
 
-export function AttendeeNameplate({ displayName, archetype, landed, paused, reducedMotion }: {
+export function AttendeeNameplate({ displayName, archetype, paused, reducedMotion }: {
   displayName: string
   archetype: Archetype
-  landed: RefObject<boolean>
   paused: boolean
   reducedMotion: boolean
 }) {
@@ -45,7 +44,9 @@ export function AttendeeNameplate({ displayName, archetype, landed, paused, redu
     label.material.map = texture
     label.material.needsUpdate = true
     label.scale.set(Math.min(2.8, 0.22 * canvas.width / canvas.height), 0.22, 1)
+    label.visible = true
     return () => {
+      label.visible = false
       label.material.map = null
       texture.dispose()
     }
@@ -53,16 +54,14 @@ export function AttendeeNameplate({ displayName, archetype, landed, paused, redu
 
   useFrame((_, delta) => {
     const label = sprite.current
-    if (!label || !label.material.map || !landed.current || paused) return
+    if (!label || paused || reducedMotion) return
     elapsed.current += Math.min(delta, 0.05)
-    label.visible = true
-    label.material.opacity = reducedMotion ? 1 : MathUtils.smoothstep(elapsed.current, 0, 0.45)
-    label.position.y = height + (reducedMotion ? 0 : Math.sin(elapsed.current * 1.7) * 0.05)
+    label.position.y = height + Math.sin(elapsed.current * 1.7) * 0.05
   })
 
   return (
     <sprite ref={sprite} name="attendee-nameplate" position-y={height} visible={false} raycast={NO_RAYCAST}>
-      <spriteMaterial transparent opacity={0} toneMapped={false} depthWrite={false} />
+      <spriteMaterial transparent toneMapped={false} depthWrite={false} />
     </sprite>
   )
 }

@@ -69,10 +69,12 @@ export function CameraRig({ info, mode, paused, introAtmosphere, target, playerL
       info.introFlight.getTangent(flight, look)
       introAtmosphere.current.wind.copy(look)
       const heading = Math.atan2(look.z, look.x)
-      const landing = info.introDescent.v3
-      const stairsHeading = Math.atan2(landing.z - camera.position.z, landing.x - camera.position.x)
-      const reveal = THREE.MathUtils.smoothstep(flight, 0.26, 0.76)
-      const yaw = flight < 1 ? THREE.MathUtils.lerp(heading, stairsHeading, reveal) : Math.PI
+      // Use the descent's entry direction so the stair approach is independent of the landing spot.
+      look.subVectors(info.introDescent.v1, info.introDescent.v0)
+      const stairsHeading = Math.atan2(look.z, look.x)
+      const turn = Math.atan2(Math.sin(stairsHeading - heading), Math.cos(stairsHeading - heading))
+      const reveal = THREE.MathUtils.smoothstep(flight, INTRO_START_SECONDS / INTRO_FLIGHT_SECONDS, 0.9)
+      const yaw = heading + turn * reveal
       const bank = THREE.MathUtils.smoothstep(flight, 0.08, 0.32) * (1 - THREE.MathUtils.smoothstep(flight, 0.4, 0.78))
       const noseDown = THREE.MathUtils.smoothstep(flight, 0.26, 0.72)
       const slope = THREE.MathUtils.lerp(0.08, -0.32, noseDown) + 0.24 * THREE.MathUtils.smoothstep(descent, 0.45, 1)
@@ -89,7 +91,7 @@ export function CameraRig({ info, mode, paused, introAtmosphere, target, playerL
       }
       camera.up.set(0, 1, 0)
       camera.lookAt(look)
-      camera.rotateZ(-bank * 0.45)
+      camera.rotateZ(-bank * 0.25)
       const clearing = THREE.MathUtils.smoothstep(flight, 0.28, 0.93)
       introAtmosphere.current.mist = 1 - clearing
       if (scene.fog instanceof THREE.Fog) {

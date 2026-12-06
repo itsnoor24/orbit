@@ -1,0 +1,218 @@
+.discover {
+  position: absolute;
+  z-index: 6;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  color: var(--orbit-charcoal);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.discover-trigger,
+.discover-panel {
+  border: 1px solid #fffaf2bd;
+  box-shadow: 0 8px 28px #392c3f25, inset 0 1px 0 #fffaf0ad;
+  backdrop-filter: blur(18px) saturate(.85);
+  -webkit-backdrop-filter: blur(18px) saturate(.85);
+}
+
+.discover-trigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: #fff7ebbd;
+  font: 600 21px/1 var(--orbit-display);
+  touch-action: manipulation;
+}
+
+.discover-trigger svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: var(--orbit-plum);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+.discover-badge {
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--orbit-charcoal);
+  color: var(--orbit-ivory);
+  font: 500 11px/20px "Outfit", sans-serif;
+  text-align: center;
+}
+
+.discover-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  width: min(398px, 70vw, calc(100vw - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: min(430px, calc(100dvh - max(10px, env(safe-area-inset-top)) - 58px - env(safe-area-inset-bottom)));
+  border-radius: 18px;
+  background:
+    radial-gradient(at 10% 0%, #eed0d366, transparent 68%),
+    radial-gradient(at 100% 100%, #cbdad280, transparent 70%),
+    #fff7ebdf;
+  opacity: 0;
+  transform: translateY(-4px);
+  visibility: hidden;
+  transition: opacity 180ms ease, transform 180ms ease, visibility 180ms;
+}
+
+.discover-trigger[aria-expanded="true"] + .discover-panel {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+}
+
+.discover-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 13px;
+  border-bottom: 1px solid #69577d28;
+}
+
+.discover-status p {
+  margin: 0;
+  font: 600 19px/1.1 var(--orbit-display);
+}
+
+.discover-status button {
+  min-height: 36px;
+  color: var(--orbit-plum);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.discover-status button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.discover-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  padding: 9px 12px 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #a38c97 transparent;
+}
+
+.discover-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 0 9px;
+}
+
+.discover-chips button {
+  min-height: 31px;
+  padding: 4px 10px;
+  border: 1px solid #69577d36;
+  border-radius: 999px;
+  background: #fffbf785;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.15;
+  text-align: left;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.discover-chips button[aria-pressed="true"] {
+  background: var(--orbit-charcoal);
+  color: var(--orbit-ivory);
+}
+
+.discover-section {
+  border-top: 1px solid #69577d28;
+}
+
+.discover summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  padding: 3px 2px;
+  cursor: pointer;
+}
+
+.discover summary::-webkit-details-marker {
+  display: none;
+}
+
+.discover summary::after {
+  content: '';
+  flex: 0 0 6px;
+  height: 6px;
+  margin-right: 3px;
+  border: solid var(--orbit-plum);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.discover details[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.discover-section > summary {
+  font: 600 21px/1 var(--orbit-display);
+}
+
+.discover-category {
+  padding: 0 5px;
+}
+
+.discover-category > summary {
+  color: var(--orbit-plum);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.discover :focus-visible {
+  outline: 2px solid var(--orbit-focus);
+  outline-offset: -2px;
+}
+
+.discover-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (pointer: coarse) {
+  .discover-trigger {
+    min-height: 44px;
+  }
+
+  .discover-chips button,
+  .discover summary,
+  .discover-status button {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discover *,
+  .discover summary::after {
+    transition: none;
+  }
+}

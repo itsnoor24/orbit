@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
@@ -9,7 +9,10 @@ import { grade } from './grade'
 import { Lighting } from './Lighting'
 import { Particles } from './Particles'
 import { AttendeeArrival } from './AttendeeArrival'
-import { LOCAL_ATTENDEE_ID, type PlacedAttendee } from './attendees'
+import { DiscoveryGlow } from './DiscoveryGlow'
+import { PropArrival } from './PropArrival'
+import type { PropCluster } from './propClusters'
+import { type PlacedAttendee } from './attendees'
 import type { GroundPosition } from './spawnSlots'
 import { World } from './World'
 import { arrivalFor, type WorldInfo } from './buildWorld'
@@ -18,6 +21,11 @@ import { archetypeIds, archetypes, characterRig, characterMovement } from './cha
 type SceneProps = {
   info: WorldInfo | null
   attendees: PlacedAttendee[]
+  localId: string
+  opensProp: boolean
+  arrivingIds: ReadonlySet<string>
+  discoveryActive: boolean
+  discoveryMatches: ReadonlySet<string>
   cameraPosition: GroundPosition | undefined
   mobile: boolean
   mode: 'boot' | 'intro' | 'play'
@@ -39,6 +47,11 @@ type SceneProps = {
 export function Scene({
   info,
   attendees,
+  localId,
+  opensProp,
+  arrivingIds,
+  discoveryActive,
+  discoveryMatches,
   cameraPosition,
   mobile,
   mode,
@@ -60,8 +73,37 @@ export function Scene({
   const [arriving, setArriving] = useState(false)
   const [playerLanded, setPlayerLanded] = useState(false)
   const [reducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const local = attendees.find((attendee) => attendee.id === LOCAL_ATTENDEE_ID)
+  const local = attendees.find((attendee) => attendee.id === localId)
+  const discoveryReady = useMemo(() => new Map<string, RefObject<boolean>>(), [])
   const introAtmosphere = useRef({ mist: 1, wind: new Vector3(1, 0, 0) })
+  const gatherings = new Map<PropCluster, PlacedAttendee[]>()
+  for (const attendee of attendees) {
+    if (!attendee.prop) continue
+    const visitors = gatherings.get(attendee.prop)
+    if (visitors) visitors.push(attendee)
+    else gatherings.set(attendee.prop, [attendee])
+  }
+
+  function renderAttendee(attendee: PlacedAttendee, propReady = true) {
+    const own = attendee.id === localId
+    const active = propReady && (own ? arriving : mode === 'play')
+    return <AttendeeArrival
+      key={attendee.id}
+      attendee={attendee}
+      descend={own || arrivingIds.has(attendee.id)}
+      active={active}
+      paused={paused}
+      mobile={mobile}
+      local={own}
+      reducedMotion={reducedMotion}
+      selected={!paused && attendee.id === selected?.id}
+      discoveryReady={discoveryReady}
+      dimmed={!own && discoveryActive && !discoveryMatches.has(attendee.id)}
+      onSelect={active && mode === 'play' && !paused && !selected ? () => onSelect(attendee.id) : undefined}
+      onLand={own ? () => setPlayerLanded(true) : undefined}
+    />
+  }
+
   return (
     <>
       <color attach="background" args={[grade.clear]} />
@@ -73,18 +115,19 @@ export function Scene({
       </Suspense>
       {local && <Suspense fallback={null}>
         <CharactersReady onReady={onCharactersReady} />
-        {attendees.map((attendee) => <AttendeeArrival
-          key={attendee.id + ':' + attendee.spawnSlotId}
-          attendee={attendee}
-          active={attendee === local ? arriving : mode === 'play'}
-          paused={paused}
-          mobile={mobile}
-          local={attendee === local}
-          reducedMotion={reducedMotion}
-          selected={!paused && attendee.id === selected?.id}
-          onSelect={mode === 'play' && !paused && !selected ? () => onSelect(attendee.id) : undefined}
-          onLand={attendee === local ? () => setPlayerLanded(true) : undefined}
-        />)}
+        <DiscoveryGlow attendees={attendees} matches={discoveryMatches} ready={discoveryReady}
+          paused={paused} reducedMotion={reducedMotion} />
+        {attendees.filter(({ prop }) => !prop).map((attendee) => renderAttendee(attendee))}
+        {[...gatherings].map(([prop, visitors]) => {
+          const own = visitors.some(({ id }) => id === localId)
+          const animate = visitors.every(({ id }) => id === localId ? opensProp : arrivingIds.has(id))
+          return <Suspense key={prop.id} fallback={null}>
+            <PropArrival prop={prop} animate={animate} active={own ? arriving : mode === 'play'}
+              paused={paused} reducedMotion={reducedMotion} mobile={mobile}>
+              {(ready) => visitors.map((attendee) => renderAttendee(attendee, ready))}
+            </PropArrival>
+          </Suspense>
+        })}
       </Suspense>}
       <Particles count={petals} flyCount={flies} />
       <CameraRig info={arrival} target={local?.slot.position} playerLanded={playerLanded} mode={mode} paused={paused || !!selected}
