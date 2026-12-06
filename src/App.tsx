@@ -1,9 +1,10 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { startSoundtrack } from './audio/soundtrack'
 import { eventSlugFromPath, normalizeEntryUrl } from './eventRoute'
 import { ArrivalCover, Onboarding, RotationCover } from './onboarding/Onboarding'
 import type { OnboardingData } from './onboarding/data'
 import type { Attendee } from './experience/attendees'
+import type { Archetype } from './experience/characterAssets'
 import { usePortrait } from './experience/usePortrait'
 import { ensureSession, currentUser } from './supabase/auth'
 import { getLiveEvent, getProfile, joinEvent, loadOwnAttendance, saveProfile, type OrbitEvent } from './supabase/api'
@@ -12,11 +13,27 @@ import { Failure } from './ui/Failure'
 
 if (typeof window !== 'undefined') normalizeEntryUrl()
 
+let stageModule: Promise<typeof import('./experience/Stage')> | undefined
+
+function loadStage() {
+  stageModule ??= import('./experience/Stage').catch((error) => {
+    stageModule = undefined
+    throw error
+  })
+  return stageModule
+}
+
+function preloadEntry(archetype: Archetype) {
+  void loadStage().then(({ preloadGarden }) => preloadGarden(archetype)).catch(() => {
+    // Entry can retry the import and surface a failure through its boundary.
+  })
+}
+
 const Stage = lazy(async () => {
   let timer: number | undefined
   try {
     return await Promise.race([
-      import('./experience/Stage'),
+      loadStage(),
       new Promise<never>((_, reject) => {
         timer = window.setTimeout(() => reject(new Error('The garden code took too long to load.')), 45000)
       }),
@@ -34,7 +51,7 @@ type Gate =
   | { status: 'world'; event: OrbitEvent; attendee: Attendee; opensProp?: boolean }
 
 export function App() {
-  useKeyboardInset()
+  useAppViewport()
   const slug = useEventSlug()
   const [gate, setGate] = useState<Gate>({ status: 'loading' })
 
@@ -99,6 +116,7 @@ export function App() {
   async function enter(data: OnboardingData) {
     if (gate.status !== 'onboarding') return
     const event = gate.event
+    if (data.archetype) preloadEntry(data.archetype)
     try {
       startSoundtrack()
     } catch (error) {
@@ -165,7 +183,7 @@ export function App() {
           })
         }} />
       ) : (
-        <Onboarding eventSlug={gate.event.slug} savedProfile={gate.seed} onEnter={enter} />
+        <Onboarding eventSlug={gate.event.slug} savedProfile={gate.seed} onPreload={preloadEntry} onEnter={enter} />
       )}
     </ErrorBoundary>
   )
@@ -196,29 +214,46 @@ function WorldEntry({ attendee, eventId, opensProp, onBack }: {
   )
 }
 
-function useKeyboardInset() {
-  useEffect(() => {
+function useAppViewport() {
+  useLayoutEffect(() => {
     const viewport = window.visualViewport
     if (!viewport) return
     const root = document.documentElement
     const apply = () => {
       const field = document.activeElement
-      const editing = (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.closest('.onboarding-field')
-      const occluded = root.clientHeight - viewport.height - viewport.offsetTop
-      if (editing && occluded > 100) root.style.setProperty('--orbit-keyboard-inset', `${occluded}px`)
-      else root.style.removeProperty('--orbit-keyboard-inset')
+      const editing = (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
+        && field.closest('.onboarding-field, .orbit-inbox')
+      const occluded = Math.min(root.clientHeight, window.innerHeight) - viewport.height - viewport.offsetTop
+      if (editing && occluded > 100) {
+        // Keep the frame stable while the keyboard is open. Forms and Inbox
+        // already reserve space for it through the keyboard inset.
+        root.style.setProperty('--orbit-keyboard-inset', `${Math.round(occluded)}px`)
+        return
+      }
+      root.style.removeProperty('--orbit-keyboard-inset')
+      if (viewport.scale === 1 && viewport.width > 1 && viewport.height > 1) {
+        root.style.setProperty('--orbit-viewport-width', `${Math.floor(viewport.width)}px`)
+        root.style.setProperty('--orbit-viewport-height', `${Math.floor(viewport.height)}px`)
+      }
     }
+    apply()
     viewport.addEventListener('resize', apply)
     viewport.addEventListener('scroll', apply)
     window.addEventListener('focusin', apply)
     window.addEventListener('focusout', apply)
+    window.addEventListener('resize', apply)
+    window.addEventListener('orientationchange', apply)
     apply()
     return () => {
       viewport.removeEventListener('resize', apply)
       viewport.removeEventListener('scroll', apply)
       window.removeEventListener('focusin', apply)
       window.removeEventListener('focusout', apply)
+      window.removeEventListener('resize', apply)
+      window.removeEventListener('orientationchange', apply)
       root.style.removeProperty('--orbit-keyboard-inset')
+      root.style.removeProperty('--orbit-viewport-width')
+      root.style.removeProperty('--orbit-viewport-height')
     }
   }, [])
 }

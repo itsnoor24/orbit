@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { useGardenModel } from './gardenModels'
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, DataTexture, LinearFilter, MathUtils, RingGeometry,
   type Group, type Mesh, type MeshBasicMaterial, type Points, type PointsMaterial,
@@ -10,6 +10,7 @@ import type { PlacedAttendee } from './attendees'
 import { archetypes, characterMovement } from './characterAssets'
 import { Npc } from './Npc'
 import { AttendeeNameplate } from './AttendeeNameplate'
+import { PlayerAura } from './PlayerAura'
 import { SelectionAura } from './SelectionAura'
 import { crowded, publishBody, releaseBody } from './strollBodies'
 
@@ -115,7 +116,7 @@ export function AttendeeArrival({ attendee, descend, active, paused, mobile, loc
   const seatSign = Number(slot.id.slice(slot.id.lastIndexOf('-') + 1)) % 2 === 0 ? 1 : -1
   const displayName = local ? 'You' : (attendee.profile?.fullName || '')
   const color = archetypes[archetype].color
-  const landing = useGLTF(characterMovement).animations.find((clip) => clip.name === 'Jump_Land')
+  const landing = useGardenModel(characterMovement).animations.find((clip) => clip.name === 'Jump_Land')
 
   useLayoutEffect(() => {
     const pivot = stroll.current
@@ -256,8 +257,9 @@ export function AttendeeArrival({ attendee, descend, active, paused, mobile, loc
             settled={!descend} pace={prop && !reducedMotion ? pacing : undefined} onSelect={onSelect}
             dimmed={dimmed} discoveryReady={settled} reducedMotion={reducedMotion} />
           {displayName && <AttendeeNameplate
-            displayName={displayName} archetype={archetype} paused={paused} reducedMotion={reducedMotion}
+            displayName={displayName} archetype={archetype} local={local} paused={paused} reducedMotion={reducedMotion}
           />}
+          {local && <PlayerAura landed={landed} paused={paused} reducedMotion={reducedMotion} />}
         </group>
       </group>
       {selected && <SelectionAura color={color} reducedMotion={reducedMotion} />}

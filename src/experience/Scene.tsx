@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { useGLTF } from '@react-three/drei'
+import { useGardenModel } from './gardenModels'
 import { useFrame, useThree } from '@react-three/fiber'
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { debugSink, qualitySink } from '../debug'
@@ -26,6 +26,7 @@ type SceneProps = {
   arrivingIds: ReadonlySet<string>
   discoveryActive: boolean
   discoveryMatches: ReadonlySet<string>
+  findSelfRequest: RefObject<boolean>
   cameraPosition: GroundPosition | undefined
   mobile: boolean
   mode: 'boot' | 'intro' | 'play'
@@ -52,6 +53,7 @@ export function Scene({
   arrivingIds,
   discoveryActive,
   discoveryMatches,
+  findSelfRequest,
   cameraPosition,
   mobile,
   mode,
@@ -130,7 +132,8 @@ export function Scene({
         })}
       </Suspense>}
       <Particles count={petals} flyCount={flies} />
-      <CameraRig info={arrival} target={local?.slot.position} playerLanded={playerLanded} mode={mode} paused={paused || !!selected}
+      <CameraRig info={arrival} target={local?.slot.position} localId={localId} findSelfRequest={findSelfRequest}
+        reducedMotion={reducedMotion} playerLanded={playerLanded} mode={mode} paused={paused || !!selected}
         introAtmosphere={introAtmosphere} onArrival={() => setArriving(true)} onComplete={onComplete} />
       <ProfileFraming selected={paused ? undefined : selected} reducedMotion={reducedMotion} />
       <AdaptiveQuality enabled={mode === 'play' && !paused} onLow={onLow} onHigh={onHigh} />
@@ -168,7 +171,7 @@ function CharactersReady({ onReady }: { onReady: () => void }) {
 }
 
 function CharacterAsset({ url }: { url: string }) {
-  useGLTF(url)
+  useGardenModel(url)
   return null
 }
 

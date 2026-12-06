@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useGLTF } from '@react-three/drei'
+import { useGardenModel } from './gardenModels'
 import { useFrame } from '@react-three/fiber'
 import { AdditiveBlending, MathUtils, type Material, type Mesh, type Points, type PointsMaterial } from 'three'
 import { sparkGeometry, sparkTexture } from './AttendeeArrival'
@@ -16,7 +16,7 @@ export function PropArrival({ prop, animate, active, paused, reducedMotion, mobi
   mobile: boolean
   children: (ready: boolean) => ReactNode
 }) {
-  const { scene } = useGLTF(prop.model.url)
+  const { scene } = useGardenModel(prop.model.url)
   const model = useMemo(() => scene.clone(true), [scene])
   const [complete, setComplete] = useState(!animate || reducedMotion)
   const elapsed = useRef(0)

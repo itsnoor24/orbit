@@ -20,6 +20,7 @@ import type { IntroAtmosphere } from './EveningSky'
 import { grade } from './grade'
 import type { GroundPosition } from './spawnSlots'
 import { DESCENT_SECONDS } from './AttendeeArrival'
+import { bodyAt } from './strollBodies'
 
 const INTRO_START_PROGRESS = INTRO_START_SECONDS / INTRO_SECONDS
 
@@ -29,12 +30,17 @@ type Props = {
   paused: boolean
   introAtmosphere: RefObject<IntroAtmosphere>
   target: GroundPosition | undefined
+  localId: string
+  findSelfRequest: RefObject<boolean>
+  reducedMotion: boolean
   playerLanded: boolean
   onArrival: () => void
   onComplete: () => void
 }
 
-export function CameraRig({ info, mode, paused, introAtmosphere, target, playerLanded, onArrival, onComplete }: Props) {
+export function CameraRig({
+  info, mode, paused, introAtmosphere, target, localId, findSelfRequest, reducedMotion, playerLanded, onArrival, onComplete,
+}: Props) {
   const camera = useThree((state) => state.camera)
   const scene = useThree((state) => state.scene)
   const proxy = useRef({ t: INTRO_START_PROGRESS })
@@ -47,6 +53,7 @@ export function CameraRig({ info, mode, paused, introAtmosphere, target, playerL
   const pitch = useRef(0)
   const targetYaw = useRef(0)
   const targetPitch = useRef(0)
+  const focusTime = useRef(0)
   const velocity = useRef(new THREE.Vector3())
   const feet = useRef(new THREE.Vector3())
   const forward = useMemo(() => new THREE.Vector3(), [])
@@ -148,6 +155,12 @@ export function CameraRig({ info, mode, paused, introAtmosphere, target, playerL
   useFrame((_, delta) => {
     if (!info) return
     if (paused) {
+      findSelfRequest.current = false
+      if (focusTime.current > 0) {
+        focusTime.current = 0
+        targetYaw.current = yaw.current
+        targetPitch.current = pitch.current
+      }
       velocity.current.set(0, 0, 0)
       input.lookX = 0
       input.lookY = 0
@@ -187,13 +200,38 @@ export function CameraRig({ info, mode, paused, introAtmosphere, target, playerL
       handed.current = true
     }
 
-    targetYaw.current -= input.lookX
-    targetPitch.current = THREE.MathUtils.clamp(targetPitch.current + input.lookY, PITCH_MIN, PITCH_MAX)
+    if (findSelfRequest.current) {
+      findSelfRequest.current = false
+      focusTime.current = 0.85
+    }
+    if (focusTime.current > 0 && (input.lookX || input.lookY)) {
+      focusTime.current = 0
+      targetYaw.current = yaw.current
+      targetPitch.current = pitch.current
+    }
+    const focusing = focusTime.current > 0 && target !== undefined
+    if (focusing) {
+      const body = bodyAt(localId)
+      const dx = (body?.x ?? target[0]) - camera.position.x
+      const dz = (body?.z ?? target[2]) - camera.position.z
+      const distance = Math.hypot(dx, dz)
+      if (distance > 0.01) targetYaw.current = Math.atan2(-dx, -dz)
+      targetPitch.current = THREE.MathUtils.clamp(
+        Math.atan2(target[1] + 0.88 - camera.position.y, distance), PITCH_MIN, PITCH_MAX,
+      )
+      focusTime.current = reducedMotion ? 0 : Math.max(0, focusTime.current - dt)
+    } else {
+      targetYaw.current -= input.lookX
+      targetPitch.current = THREE.MathUtils.clamp(targetPitch.current + input.lookY, PITCH_MIN, PITCH_MAX)
+    }
     input.lookX = 0
     input.lookY = 0
 
-    yaw.current = dampAngle(yaw.current, targetYaw.current, 22, dt)
-    pitch.current = THREE.MathUtils.damp(pitch.current, targetPitch.current, 22, dt)
+    const damping = focusing ? 7 : 22
+    yaw.current = focusing && reducedMotion ? targetYaw.current : dampAngle(yaw.current, targetYaw.current, damping, dt)
+    pitch.current = focusing && reducedMotion
+      ? targetPitch.current
+      : THREE.MathUtils.damp(pitch.current, targetPitch.current, damping, dt)
 
     euler.set(0, yaw.current, 0, 'YXZ')
     quat.setFromEuler(euler)

@@ -12,7 +12,7 @@ const connectionLabels: Record<ConnectionStatus, string> = {
   connected: 'Connected',
 }
 
-export function AttendeeProfile({ attendee, own, status, metHere = false, busy = false, error = '', onMeet, onClose }: {
+export function AttendeeProfile({ attendee, own, status, metHere = false, busy = false, error = '', onMeet, onMessage, onClose }: {
   attendee: Attendee
   own: boolean
   status: ConnectionStatus
@@ -20,6 +20,7 @@ export function AttendeeProfile({ attendee, own, status, metHere = false, busy =
   busy?: boolean
   error?: string
   onMeet: () => void
+  onMessage?: () => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -66,19 +67,33 @@ export function AttendeeProfile({ attendee, own, status, metHere = false, busy =
           </>}
         </div>
         {!own && <footer className="attendee-profile-footer">
-          {status === 'new' || (status === 'connected' && !metHere) ? (
-            <button className="attendee-profile-meet" type="button" onClick={onMeet} disabled={busy}
-              aria-label={connectionLabels.new} aria-describedby="attendee-profile-meet-description">
-              <strong>{connectionLabels.new}</strong>
-              <span id="attendee-profile-meet-description">
-                {status === 'connected' ? 'Record that you met at this event.' : 'Bring this person into your Orbit.'}
-              </span>
-            </button>
-          ) : (
-            <div className="attendee-profile-status" data-status={status} role="status">
-              {connectionLabels[status]}
-            </div>
-          )}
+          <div className="attendee-profile-actions">
+            {onMessage && (
+              <button className="attendee-profile-message" type="button" onClick={onMessage} aria-label={`Message ${name}`}>
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M5 3.5h10A2.5 2.5 0 0 1 17.5 6v6a2.5 2.5 0 0 1-2.5 2.5H7l-4.5 3V6A2.5 2.5 0 0 1 5 3.5Z" />
+                </svg>
+                Message
+              </button>
+            )}
+            {status === 'new' || (status === 'connected' && !metHere) ? (
+              <button className="attendee-profile-meet" type="button" onClick={onMeet} disabled={busy}
+                aria-label={connectionLabels.new} aria-describedby="attendee-profile-meet-description">
+                <svg viewBox="0 0 20 20" aria-hidden="true">
+                  <circle cx="7.5" cy="6" r="3" />
+                  <path d="M2 16.5v-1a4 4 0 0 1 4-4h3a4 4 0 0 1 4 4v1m2.5-10v6m-3-3h6" />
+                </svg>
+                {connectionLabels.new}
+              </button>
+            ) : (
+              <div className="attendee-profile-status" data-status={status} role="status">
+                {connectionLabels[status]}
+              </div>
+            )}
+          </div>
+          <span id="attendee-profile-meet-description" hidden>
+            {status === 'connected' ? 'Record that you met at this event.' : 'Bring this person into your Orbit.'}
+          </span>
           {error && <p className="attendee-profile-error" role="alert">{error}</p>}
         </footer>}
       </div>

@@ -4,9 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "npm run generate:layout",
     "dev": "vite --host",
+    "prebuild": "npm run generate:layout",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "generate:layout": "node scripts/generate-layout.mjs",
+    "test:layout": "node scripts/generate-layout.mjs --check"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.7",

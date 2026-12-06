@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useProgress } from '@react-three/drei'
 import * as THREE from 'three'
@@ -6,7 +6,7 @@ import { qualitySink } from '../debug'
 import { useControls } from '../useControls'
 import { ArrivalCover, RotationCover } from '../onboarding/Onboarding'
 import { Interface } from '../ui/Interface'
-import { Inbox } from '../ui/Inbox'
+import { Inbox, type InboxTab } from '../ui/Inbox'
 import { Failure } from '../ui/Failure'
 import { AttendeeProfile } from '../ui/AttendeeProfile'
 import { PermittedProfile } from '../ui/PermittedProfile'
@@ -15,16 +15,29 @@ import { playEffect, prepareEffects } from '../audio/effects'
 import { Scene } from './Scene'
 import { preloadCharacters } from './Npc'
 import { preloadWorld } from './World'
+import { gardenClusters } from './gardenLayout'
+import { preloadGardenModel } from './gardenModels'
 import { grade } from './grade'
 import type { WorldInfo } from './buildWorld'
 import { placeAttendees, type Attendee } from './attendees'
-import { buildClusters } from './spawnSlots'
+import { archetypes, type Archetype } from './characterAssets'
 import { useConnections } from './useConnections'
+import { useDirectMessages } from './useDirectMessages'
 import { useOrbitInbox } from './useOrbitInbox'
 import { useEventRoster } from './useEventRoster'
 import { findDiscoveryMatches, type DiscoveryFilter } from './discovery'
 
 type Phase = 'boot' | 'intro' | 'play'
+
+const orbitReadKinds = ['recommendation', 'introduction_accepted', 'introduction_declined'] as const
+const requestReadKinds = ['introduction_ask', 'introduction_forward'] as const
+
+export function preloadGarden(archetype: Archetype) {
+  preloadWorld()
+  preloadCharacters([archetype])
+  const prop = gardenClusters.get(archetype)?.props[0]
+  if (prop) preloadGardenModel(prop.model.url)
+}
 
 type Profile = {
   mobile: boolean
@@ -88,21 +101,47 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
   }, [launch, info, charactersReady])
   const [debug, setDebug] = useState(false)
   const [inboxOpen, setInboxOpen] = useState(false)
+  const [socialReady, setSocialReady] = useState(false)
+  const [inboxTab, setInboxTab] = useState<InboxTab>('messages')
   const [meeting, setMeeting] = useState(false)
   const [meetError, setMeetError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [remoteProfileId, setRemoteProfileId] = useState<string | null>(null)
   const [filters, setFilters] = useState<ReadonlySet<DiscoveryFilter>>(() => new Set())
   const roster = useEventRoster(eventId, local)
-  const connections = useConnections(local.id, eventId)
-  const orbit = useOrbitInbox(local.id, eventId, inboxOpen)
-  const clusters = useMemo(() => info && buildClusters(info.collider), [info])
-  const attendees = useMemo(
-    () => clusters ? placeAttendees(clusters, roster.people) : [],
-    [clusters, roster.people],
-  )
+  const connections = useConnections(local.id, eventId, socialReady)
+  const direct = useDirectMessages(local.id, eventId, socialReady)
+  const readKinds = !inboxOpen || direct.activeId
+    ? null
+    : inboxTab === 'orbit'
+      ? orbitReadKinds
+      : inboxTab === 'requests'
+        ? requestReadKinds
+        : null
+  const orbit = useOrbitInbox(local.id, eventId, readKinds, socialReady)
+  const inboxWasOpen = useRef(false)
+  useEffect(() => {
+    if (inboxWasOpen.current && !inboxOpen) direct.close()
+    inboxWasOpen.current = inboxOpen
+  }, [direct.close, inboxOpen])
+  const attendees = useMemo(() => placeAttendees(gardenClusters, roster.people), [roster.people])
   const matches = useMemo(() => findDiscoveryMatches(roster.people, local.id, filters), [roster.people, local.id, filters])
-  const localProp = attendees.find((attendee) => attendee.id === local.id)?.prop
+  const localAttendee = attendees.find((attendee) => attendee.id === local.id)
+  const localProp = localAttendee?.prop
+  const localPropUrl = localProp?.model.url
+  useEffect(() => {
+    if (localPropUrl) preloadGardenModel(localPropUrl)
+  }, [localPropUrl])
+
+  useEffect(() => {
+    if (phase !== 'play' || socialReady) return
+    // Let the first playable frame paint before fetching social data.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setSocialReady(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [phase, socialReady])
+  const findSelfRequest = useRef(false)
   const selected = attendees.find((attendee) => attendee.id === selectedId)
   const [dpr, setDpr] = useState(profile.dpr)
   const [shadows, setShadows] = useState(true)
@@ -215,13 +254,14 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
           <FitViewport />
           <Scene
             info={info}
-            attendees={attendees}
+            attendees={info ? attendees : []}
             localId={local.id}
             opensProp={opensProp}
             arrivingIds={roster.dropping}
             discoveryActive={filters.size > 0}
             discoveryMatches={matches}
-            cameraPosition={localProp?.cameraPosition ?? clusters?.get(local.archetype)?.cameraPosition}
+            findSelfRequest={findSelfRequest}
+            cameraPosition={localProp?.cameraPosition ?? gardenClusters.get(local.archetype)?.cameraPosition}
             mobile={profile.mobile}
             mode={phase}
             paused={portrait}
@@ -261,18 +301,36 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
             debug={debug}
             population={attendees.length}
             notice={roster.notice}
-            inboxCount={connections.incoming.length + orbit.unread}
+            inboxCount={connections.incoming.length + orbit.unread + direct.unread}
             inboxOpen={inboxOpen}
+            onFindSelf={localAttendee && !remoteProfileId ? () => { findSelfRequest.current = true } : undefined}
             onToggleInbox={() => {
               setSelectedId(null)
+              setSocialReady(true)
               setInboxOpen((open) => !open)
             }}
           />
         </div>
         {inboxOpen && <Inbox
+          tab={inboxTab}
+          onTab={setInboxTab}
           requests={connections.incoming}
           messages={orbit.messages}
           introductions={orbit.introductions}
+          conversations={direct.conversations}
+          localId={local.id}
+          roster={roster.people}
+          connectionStatusFor={connections.statusFor}
+          threadOpen={direct.opening || direct.activeId !== null}
+          peer={direct.peer}
+          threadMessages={direct.messages}
+          threadLoading={direct.opening || direct.threadLoading}
+          sending={direct.sending}
+          directError={direct.error}
+          directUnread={direct.unread}
+          onOpenConversation={direct.openExisting}
+          onBack={direct.close}
+          onSend={direct.send}
           onClose={() => setInboxOpen(false)}
           onRespond={async (id, decision) => {
             await connections.respond(id, decision)
@@ -288,6 +346,18 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
           busy={meeting}
           error={meetError}
           onMeet={() => { void onMeet() }}
+          onMessage={selected.id === local.id ? undefined : () => {
+            const person = selected
+            setMeetError('')
+            setSelectedId(null)
+            setInboxTab('messages')
+            setInboxOpen(true)
+            void direct.openWith({
+              id: person.id,
+              name: person.profile?.fullName || archetypes[person.archetype].name,
+              archetype: person.archetype,
+            })
+          }}
           onClose={() => setSelectedId(null)} />}
       </>}
       {cover && !hasRotationCover && !portrait && <ArrivalCover progress={active ? progress : undefined} leaving={phase !== 'boot'} />}
@@ -308,33 +378,25 @@ function CameraFov({ fov }: { fov: number }) {
 
 function FitViewport() {
   const setSize = useThree((state) => state.setSize)
+  const get = useThree((state) => state.get)
   const gl = useThree((state) => state.gl)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const parent = gl.domElement.parentElement
+    if (!parent) return
     const apply = () => {
-      const parent = gl.domElement.parentElement
-      if (!parent) return
       const width = parent.clientWidth
       const height = parent.clientHeight
       if (width < 2 || height < 2) return
+      const { size } = get()
+      if (size.width === width && size.height === height) return
       setSize(width, height)
     }
     apply()
-    const viewport = window.visualViewport
-    viewport?.addEventListener('resize', apply)
-    viewport?.addEventListener('scroll', apply)
-    window.addEventListener('resize', apply)
-    window.addEventListener('orientationchange', apply)
     const observer = new ResizeObserver(apply)
-    if (gl.domElement.parentElement) observer.observe(gl.domElement.parentElement)
-    return () => {
-      viewport?.removeEventListener('resize', apply)
-      viewport?.removeEventListener('scroll', apply)
-      window.removeEventListener('resize', apply)
-      window.removeEventListener('orientationchange', apply)
-      observer.disconnect()
-    }
-  }, [gl, setSize])
+    observer.observe(parent)
+    return () => observer.disconnect()
+  }, [get, gl, setSize])
 
   return null
 }

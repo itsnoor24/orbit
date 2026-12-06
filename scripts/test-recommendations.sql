@@ -13,7 +13,7 @@ begin
 end;
 $$;
 
-create or replace function pg_temp.person(p_name text, p_slug text, p_bio text default null)
+create or replace function pg_temp.person(p_name text, p_slug text, p_bio text default 'Here for the gathering.')
 returns uuid
 language plpgsql
 as $$
@@ -434,14 +434,108 @@ begin
   end;
   perform pg_temp.expect(true, 'a person cannot request an introduction to themselves');
 
+  perform pg_temp.expect(
+    not ('finance' = any (public.taxonomy_ids())),
+    'finance is no longer an accepted topic'
+  );
+  perform pg_temp.expect(
+    public.normalize_topics(array['legal', 'finance', 'mentees', 'legal']) = array['legal'],
+    'submissions ignore the retired finance id and keep the other selection'
+  );
+  perform pg_temp.expect(
+    public.canonical_topics(array['finance', 'legal']) = array['legal'],
+    'matching ignores a stored finance id'
+  );
+  perform pg_temp.expect(
+    public.topic_offering_label('finance') is null and public.topic_seeking_label('finance') is null,
+    'the retired finance id has no labels'
+  );
+  perform pg_temp.expect(
+    public.topic_offering_label('entrepreneurial-experience') = 'Entrepreneurial experience'
+    and public.topic_seeking_label('entrepreneurial-experience') = 'Entrepreneurs'
+    and public.topic_rank('entrepreneurial-experience') = 20,
+    'the entrepreneur pairing keeps its id and offering label'
+  );
+  perform pg_temp.expect(
+    public.topic_offering_label('sales-development') = 'Sales & business development'
+    and public.topic_seeking_label('legal') = 'Legal professionals'
+    and public.topic_rank('legal') = 17,
+    'neighboring taxonomy options keep their labels and ranks'
+  );
+
+  insert into public.events (slug, name, starts_at, ends_at, status)
+  values (
+    'orbit-recommendation-finance',
+    'Recommendation Finance',
+    timestamptz '2026-12-01 00:00:00+00',
+    timestamptz '2026-12-31 23:59:59+00',
+    'live'
+  );
+  select id into v_intro from public.events where slug = 'orbit-recommendation-finance';
+  v_offer := pg_temp.person('Legacy Finance', 'orbit-test-finance-legacy');
+  perform set_config('request.jwt.claim.sub', v_offer::text, true);
+  perform public.join_event(
+    'orbit-recommendation-finance',
+    'explorer',
+    array['finance', 'legal'],
+    array['finance', 'software-development']
+  );
+  select offering = array['legal'] and seeking = array['software-development'] into v_bool
+  from public.event_attendees
+  where event_id = v_intro and user_id = v_offer;
+  perform pg_temp.expect(v_bool, 'joining drops finance and stores the remaining topics');
+
+  v_other := pg_temp.person('Avery Cole', 'orbit-test-avery-cole');
+  perform pg_temp.attend(v_other, v_intro, 'artist', 'artist-1', array['legal', 'finance'], array['software-development']);
+  v_pat := pg_temp.person('Blair Cole', 'orbit-test-blair-cole');
+  perform pg_temp.attend(v_pat, v_intro, 'artist', 'artist-2', array['software-development', 'finance'], array['legal', 'finance']);
+  perform pg_temp.attend(
+    pg_temp.person('Evan Moss', 'orbit-test-evan-moss'),
+    v_intro, 'artist', 'artist-3', array['finance'], array['finance']
+  );
+  perform pg_temp.attend(
+    pg_temp.person('Fran Moss', 'orbit-test-fran-moss'),
+    v_intro, 'artist', 'artist-4', array['finance'], array['finance']
+  );
+  perform public.generate_event_recommendations(v_intro);
+  select kind, offering_topic, seeking_topic into v_text, v_body, v_link
+  from public.recommendations
+  where event_id = v_intro and recipient_id = v_other and subject_id = v_pat and active;
+  perform pg_temp.expect(
+    v_text = 'reciprocal' and v_body = 'software-development' and v_link = 'legal',
+    'a finance overlap does not replace the remaining reciprocal match'
+  );
+  select count(*) into v_count
+  from public.recommendations
+  where event_id = v_intro
+    and active
+    and (offering_topic = 'finance' or seeking_topic = 'finance');
+  perform pg_temp.expect(v_count = 0, 'no active recommendation is based on finance');
+  select count(*) into v_count
+  from public.recommendations recommendation
+  join public.profiles recipient on recipient.id = recommendation.recipient_id
+  join public.profiles subject on subject.id = recommendation.subject_id
+  where recommendation.event_id = v_intro
+    and recommendation.active
+    and recipient.linkedin_url like '%orbit-test-evan-moss%'
+    and subject.linkedin_url like '%orbit-test-fran-moss%';
+  perform pg_temp.expect(v_count = 0, 'people who only overlap on finance are not matched');
+
   delete from auth.users
   where id in (
     v_noor, v_sam, v_riley, v_alex, v_casey, v_jordan, v_blake, v_drew,
-    v_james, v_morgan, v_quinn, v_skye, v_pat
+    v_james, v_morgan, v_quinn, v_skye, v_pat, v_offer, v_other
   ) or id in (
     select user_id from public.event_attendees where event_id = v_cap and user_id <> v_pat
+  ) or id in (
+    select id from public.profiles
+    where linkedin_url like '%orbit-test-evan-moss%'
+      or linkedin_url like '%orbit-test-fran-moss%'
+      or linkedin_url like '%orbit-test-finance-legacy%'
+      or linkedin_url like '%orbit-test-avery-cole%'
+      or linkedin_url like '%orbit-test-blair-cole%'
   );
-  delete from public.events where id in (v_past, v_bridge, v_lab, v_cap);
+  delete from public.events where id in (v_past, v_bridge, v_lab, v_cap, v_intro);
   perform pg_temp.expect(
     not exists (select 1 from public.events where slug like 'orbit-recommendation-%'),
     'the isolated events are removed'

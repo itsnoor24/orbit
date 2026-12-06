@@ -20,7 +20,15 @@ export function useControls({ look, onToggleDebug }: Options) {
     let lookId = -1
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"], [data-ui="inbox"]')) return
+      const target = event.target
+      if (target instanceof HTMLElement) {
+        const typing = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable
+        if (typing) return
+        const control = target.closest('[data-ui]')
+        const walkingFromFindSelf = control?.getAttribute('data-ui') === 'find-self'
+          && /^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(event.code)
+        if (control && !walkingFromFindSelf) return
+      }
       if (event.code === 'Backquote') {
         event.preventDefault()
         debugRef.current()
@@ -118,12 +126,25 @@ export function useControls({ look, onToggleDebug }: Options) {
       lookId = next
     }
 
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target
+      if (!(target instanceof HTMLElement)) return
+      if (target.tagName !== 'INPUT' && target.tagName !== 'TEXTAREA' && !target.isContentEditable) return
+      input.forward = 0
+      input.back = 0
+      input.left = 0
+      input.right = 0
+      input.lookX = 0
+      input.lookY = 0
+    }
+
     const blockTouchMove = (event: TouchEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"], [data-ui="inbox"]')) return
+      if (event.target instanceof Element && event.target.closest('[data-ui]')) return
       if (event.touches.length > 0) event.preventDefault()
     }
 
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('focusin', onFocusIn)
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', onBlur)
     window.addEventListener('pointerdown', onPointerDown)
@@ -135,6 +156,7 @@ export function useControls({ look, onToggleDebug }: Options) {
 
     return () => {
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('focusin', onFocusIn)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
       window.removeEventListener('pointerdown', onPointerDown)

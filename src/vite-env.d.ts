@@ -8,3 +8,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+declare module 'virtual:orbit-assets' {
+  const urls: Readonly<Record<string, string | undefined>>
+  export default urls
+}

@@ -30,15 +30,13 @@
         overflow: hidden;
         background-color: #d9c8dc;
       }
-      @media (display-mode: standalone) {
-        /* Keep the installed app sized to the full viewport through WebKit resizes. */
-        html { height: max(100%, 100vh); }
-      }
       body, #root {
         position: relative;
       }
       #root {
+        width: var(--orbit-viewport-width, 100%);
         height: 100%;
+        height: var(--orbit-viewport-height, 100dvh);
       }
       #orbit-startup {
         position: absolute;

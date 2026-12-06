@@ -596,6 +596,12 @@ body:has(.onboarding-form),
   .character-stage { height: clamp(135px, 44dvh, 250px); }
 }
 
+@media (max-height: 360px) {
+  .rotation-copy { padding: 10px 18px; }
+  .rotation-copy h1 { margin-bottom: 10px; font-size: clamp(30px, 7vw, 44px); }
+  .rotation-art { height: 96px; margin-bottom: 10px; }
+}
+
 @media (max-height: 740px) {
   .onboarding-top { margin-bottom: 18px; }
   .onboarding h1 { margin-bottom: 15px; }

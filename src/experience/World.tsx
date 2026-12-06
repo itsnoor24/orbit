@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { useThree } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { preloadGardenModel, useGardenModel } from './gardenModels'
 import * as THREE from 'three'
 import { WORLD_URL } from './constants'
 import { buildWorld, type WorldInfo } from './buildWorld'
@@ -10,7 +10,7 @@ type Props = {
 }
 
 export function World({ onReady }: Props) {
-  const gltf = useGLTF(WORLD_URL)
+  const gltf = useGardenModel(WORLD_URL)
   const built = buildWorld(gltf.scene)
   const gl = useThree((state) => state.gl)
 
@@ -37,5 +37,5 @@ export function World({ onReady }: Props) {
 }
 
 export function preloadWorld() {
-  useGLTF.preload(WORLD_URL)
+  preloadGardenModel(WORLD_URL)
 }

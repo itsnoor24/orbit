@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { preloadGardenModel, useGardenModel } from './gardenModels'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { AnimationMixer, LoopOnce, MathUtils, MeshStandardMaterial, type AnimationClip, type Material, type Mesh, type Object3D } from 'three'
 import { archetypeIds, archetypes, characterMovement, characterRig, heldGear, type Archetype } from './characterAssets'
@@ -36,11 +36,11 @@ export function Npc({
 }: NpcProps) {
   const { url, idle } = archetypes[archetype]
   const gear = heldGear[archetype]
-  const gltf = useGLTF(url)
-  const rig = useGLTF(characterRig)
-  const movement = useGLTF(characterMovement)
-  const rightGear = useGLTF(gear.right)
-  const leftGear = useGLTF(gear.left ?? gear.right)
+  const gltf = useGardenModel(url)
+  const rig = useGardenModel(characterRig)
+  const movement = useGardenModel(characterMovement)
+  const rightGear = useGardenModel(gear.right)
+  const leftGear = useGardenModel(gear.left ?? gear.right)
   const model = useMemo(() => cloneSkeleton(gltf.scene), [gltf.scene])
   const mixer = useMemo(() => new AnimationMixer(model), [model])
   const idleClip = gltf.animations.find((clip) => clip.name === idle) ??
@@ -205,12 +205,13 @@ function createShade(model: Object3D) {
   }
 }
 
-export function preloadCharacters() {
-  useGLTF.preload(characterRig)
-  useGLTF.preload(characterMovement)
-  for (const id of archetypeIds) {
-    useGLTF.preload(archetypes[id].url)
-    useGLTF.preload(heldGear[id].right)
-    if (heldGear[id].left) useGLTF.preload(heldGear[id].left)
+export function preloadCharacters(ids: readonly Archetype[] = archetypeIds) {
+  preloadGardenModel(characterRig)
+  preloadGardenModel(characterMovement)
+  for (const id of ids) {
+    const { right, left } = heldGear[id]
+    preloadGardenModel(archetypes[id].url)
+    preloadGardenModel(right)
+    if (left) preloadGardenModel(left)
   }
 }

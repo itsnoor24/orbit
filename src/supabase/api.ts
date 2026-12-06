@@ -75,7 +75,7 @@ export async function getProfile(userId: string): Promise<OnboardingData | null>
   return {
     fullName: data.full_name,
     occupation: data.occupation,
-    bio: data.bio ?? undefined,
+    bio: data.bio?.trim() ?? '',
     linkedIn: data.linkedin_url,
     offering: [],
     seeking: [],
@@ -85,12 +85,14 @@ export async function getProfile(userId: string): Promise<OnboardingData | null>
 
 export async function saveProfile(userId: string, data: OnboardingData) {
   const linkedIn = linkedInProfileUrl(data.linkedIn)
+  const bio = data.bio.trim()
+  if (!bio) throw new Error('Write a short bio.')
   if (!linkedIn) throw new Error('Enter a valid LinkedIn URL.')
   const { error } = await supabase.from('profiles').upsert({
     id: userId,
     full_name: data.fullName.trim(),
     occupation: data.occupation.trim(),
-    bio: data.bio?.trim() || null,
+    bio,
     linkedin_url: linkedIn,
   })
   if (error) {
@@ -234,7 +236,7 @@ function attendeeFromRow(row: {
     profile: {
       fullName: profile.full_name,
       occupation: profile.occupation,
-      bio: profile.bio ?? undefined,
+      bio: profile.bio?.trim() ?? '',
       linkedIn: profile.linkedin_url,
       offering: normalizeTaxonomySelections(row.offering),
       seeking: normalizeTaxonomySelections(row.seeking),

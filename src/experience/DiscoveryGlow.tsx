@@ -1,17 +1,17 @@
 import { useMemo, useRef, type RefObject } from 'react'
-import { useGLTF } from '@react-three/drei'
+import { useGardenModel } from './gardenModels'
 import { useFrame } from '@react-three/fiber'
 import {
-  AdditiveBlending, Box3, Color, DataTexture, DynamicDrawUsage, LinearFilter, MathUtils,
+  AdditiveBlending, Box3, Color, DynamicDrawUsage, MathUtils,
   Object3D, PlaneGeometry, type InstancedMesh,
 } from 'three'
 import type { PlacedAttendee } from './attendees'
 import { archetypeIds, archetypes } from './characterAssets'
 import { WORLD_CHARACTER_SCALE } from './Npc'
 import { bodyAt } from './strollBodies'
+import { glowTexture } from './glowTexture'
 
 const NO_RAYCAST = () => undefined
-const archetypeUrls = archetypeIds.map((id) => archetypes[id].url)
 const plane = new PlaneGeometry(1, 1)
 const gold = new Color('#ffdfaa')
 const trailGold = new Color('#ffc16f')
@@ -19,22 +19,6 @@ const TRAIL_HEIGHT = 3.6
 const GLINT_OFFSET = 0.65
 const HALO_CENTER = 0.67
 const HALO_HEIGHT = 1.52
-
-function glowTexture(alpha: (x: number, y: number) => number) {
-  const size = 96
-  const pixels = new Uint8Array(size * size * 4).fill(255)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      pixels[(y * size + x) * 4 + 3] = 255 * Math.min(1, alpha(
-        2 * (x + 0.5) / size - 1, 2 * (y + 0.5) / size - 1,
-      ))
-    }
-  }
-  const texture = new DataTexture(pixels, size, size)
-  texture.minFilter = texture.magFilter = LinearFilter
-  texture.needsUpdate = true
-  return texture
-}
 
 const ring = glowTexture((x, y) => {
   const edge = Math.hypot(x, y) - 0.69
@@ -69,10 +53,14 @@ export function DiscoveryGlow({ attendees, matches, ready, paused, reducedMotion
   paused: boolean
   reducedMotion: boolean
 }) {
-  const models = useGLTF(archetypeUrls)
-  const heights = useMemo(() => models.map(({ scene }) =>
-    new Box3().setFromObject(scene).max.y * WORLD_CHARACTER_SCALE,
-  ), [models])
+  const { scene: builder } = useGardenModel(archetypes.builder.url)
+  const { scene: artist } = useGardenModel(archetypes.artist.url)
+  const { scene: explorer } = useGardenModel(archetypes.explorer.url)
+  const { scene: connector } = useGardenModel(archetypes.connector.url)
+  const heights = useMemo(() => {
+    const scenes = { builder, artist, explorer, connector }
+    return archetypeIds.map((id) => new Box3().setFromObject(scenes[id]).max.y * WORLD_CHARACTER_SCALE)
+  }, [builder, artist, explorer, connector])
   const feet = useRef<InstancedMesh>(null)
   const crowns = useRef<InstancedMesh>(null)
   const trails = useRef<InstancedMesh>(null)

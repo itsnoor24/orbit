@@ -114,8 +114,8 @@ export async function respondToIntroduction(requestId: string, decision: 'accept
   if (error) throw mapped(error, 'Orbit could not update that introduction.')
 }
 
-export async function markOrbitMessagesRead() {
-  const { error } = await supabase.rpc('mark_orbit_messages_read')
+export async function markOrbitMessagesRead(kinds?: readonly string[]) {
+  const { error } = await supabase.rpc('mark_orbit_messages_read', kinds ? { p_kinds: [...kinds] } : {})
   if (error) {
     console.error(error)
     throw new Error('Orbit could not update your inbox.')

@@ -1,3 +1,5 @@
+import { assetUrl } from '../assetUrl'
+
 type Effect = 'popup' | 'toggle' | 'notification'
 
 type Sound = {
@@ -9,9 +11,9 @@ type Sound = {
 }
 
 const sounds: Record<Effect, Sound> = {
-  popup: { src: '/audio/popup.wav' },
-  toggle: { src: '/audio/toggle.wav' },
-  notification: { src: '/audio/notification.mp3' },
+  popup: { src: assetUrl('/audio/popup.wav') },
+  toggle: { src: assetUrl('/audio/toggle.wav') },
+  notification: { src: assetUrl('/audio/notification.mp3') },
 }
 
 let context: AudioContext | undefined

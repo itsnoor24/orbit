@@ -31,7 +31,7 @@ export function connectionStatus(edge: ConnectionEdge | null): ConnectionStatus 
   return 'awaiting'
 }
 
-export function useConnections(localId: string, eventId: string) {
+export function useConnections(localId: string, eventId: string, enabled = true) {
   const [edges, setEdges] = useState<ConnectionEdge[]>([])
   const [meetings, setMeetings] = useState<MeetingRecord[]>([])
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
@@ -69,6 +69,7 @@ export function useConnections(localId: string, eventId: string) {
   }, [eventId, hearIncoming, localId])
 
   useEffect(() => {
+    if (!enabled) return
     let cancel = false
     const run = async () => {
       try {
@@ -110,7 +111,7 @@ export function useConnections(localId: string, eventId: string) {
       window.removeEventListener('online', onOnline)
       void supabase.removeChannel(channel)
     }
-  }, [eventId, hearIncoming, localId])
+  }, [enabled, eventId, hearIncoming, localId])
 
   const incoming: IncomingRequest[] = edges
     .filter((edge) => edge.status === 'pending' && edge.initiatedBy !== localId)

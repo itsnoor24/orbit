@@ -3,7 +3,7 @@ import { playEffect } from '../audio/effects'
 import {
   loadIntroductions, loadOrbitMessages, markOrbitMessagesRead, processRecommendationJobs,
   requestIntroduction as requestIntroductionCall, respondToIntroduction as respondToIntroductionCall,
-  type OrbitIntroduction, type OrbitMessage,
+  type OrbitIntroduction, type OrbitMessage, type OrbitMessageKind,
 } from '../supabase/recommendations'
 import { supabase } from '../supabase/client'
 
@@ -11,7 +11,12 @@ export function visibleOrbitMessage(message: OrbitMessage) {
   return message.kind !== 'recommendation' || message.recommendation?.active === true
 }
 
-export function useOrbitInbox(localId: string, eventId: string, inboxOpen: boolean) {
+export function useOrbitInbox(
+  localId: string,
+  eventId: string,
+  readKinds: readonly OrbitMessageKind[] | null,
+  enabled = true,
+) {
   const [messages, setMessages] = useState<OrbitMessage[]>([])
   const [introductions, setIntroductions] = useState<OrbitIntroduction[]>([])
   const known = useRef<Set<string> | null>(null)
@@ -58,6 +63,7 @@ export function useOrbitInbox(localId: string, eventId: string, inboxOpen: boole
   }, [refreshRecommendations])
 
   useEffect(() => {
+    if (!enabled) return
     void reload()
     const channel = supabase.channel(`orbit-inbox:${localId}:${eventId}:${crypto.randomUUID()}`)
       .on('postgres_changes', {
@@ -95,19 +101,23 @@ export function useOrbitInbox(localId: string, eventId: string, inboxOpen: boole
       window.removeEventListener('online', onOnline)
       void supabase.removeChannel(channel)
     }
-  }, [eventId, localId, reload, schedule])
+  }, [enabled, eventId, localId, reload, schedule])
 
   const visible = messages.filter(visibleOrbitMessage)
   const unread = visible.filter((message) => !message.readAt).length
+  const readKey = readKinds?.join(',') ?? ''
+  const pendingRead = readKinds
+    ? visible.filter((message) => !message.readAt && readKinds.some((kind) => kind === message.kind)).length
+    : 0
 
   useEffect(() => {
-    if (!inboxOpen || unread === 0) return
+    if (!readKinds || pendingRead === 0) return
     let cancel = false
-    void markOrbitMessagesRead()
+    void markOrbitMessagesRead(readKinds)
       .then(() => { if (!cancel) return reload() })
       .catch((error) => console.error(error))
     return () => { cancel = true }
-  }, [inboxOpen, reload, unread])
+  }, [pendingRead, readKey, readKinds, reload])
 
   return {
     messages: visible,

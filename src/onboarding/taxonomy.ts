@@ -34,12 +34,11 @@ export const taxonomy = [
   { id: 'product-management', category: 'business', offering: 'Product management', seeking: 'Product managers' },
   { id: 'marketing-growth', category: 'business', offering: 'Marketing & growth', seeking: 'Marketing specialists' },
   { id: 'sales-development', category: 'business', offering: 'Sales & business development', seeking: 'Sales specialists' },
-  { id: 'finance', category: 'business', offering: 'Finance', seeking: 'Financial specialists' },
   { id: 'legal', category: 'business', offering: 'Legal', seeking: 'Legal professionals' },
 
   { id: 'investment-funding', category: 'entrepreneurship', offering: 'Investment & funding', seeking: 'Investors & funding' },
   { id: 'startup-investment-opportunities', category: 'entrepreneurship', offering: 'Startup investment opportunities', seeking: 'Startups to invest in' },
-  { id: 'entrepreneurial-experience', category: 'entrepreneurship', offering: 'Entrepreneurial experience', seeking: 'Experienced entrepreneurs' },
+  { id: 'entrepreneurial-experience', category: 'entrepreneurship', offering: 'Entrepreneurial experience', seeking: 'Entrepreneurs' },
   coFoundingCollaboration,
 
   { id: 'job-opportunities', category: 'career', offering: 'Job opportunities', seeking: 'Job opportunities' },
@@ -56,11 +55,15 @@ const legacyAliases = new Map<string, TaxonomyId>([
   ['project-collaboration', coFoundingCollaboration.id],
 ])
 
+// Retired ids stay in older attendance rows and onboarding drafts. They are not choices.
+const retiredTopics = new Set(['finance'])
+
 export function normalizeTaxonomySelections(value: unknown): TaxonomyId[] {
   if (!Array.isArray(value)) return []
   const selected = new Set<string>()
   for (const id of value) {
-    if (typeof id === 'string') selected.add(legacyAliases.get(id) ?? id)
+    if (typeof id !== 'string' || retiredTopics.has(id)) continue
+    selected.add(legacyAliases.get(id) ?? id)
   }
   return taxonomy.flatMap(({ id }) => selected.has(id) ? [id] : [])
 }

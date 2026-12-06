@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { fingerprintAssets } from './scripts/fingerprint-assets.mjs'
 
 function manifestType() {
   const apply = (req: { url?: string }, res: { setHeader: (name: string, value: string) => void }, next: () => void) => {
@@ -20,7 +21,7 @@ function manifestType() {
 }
 
 export default defineConfig({
-  plugins: [react(), manifestType()],
+  plugins: [react(), manifestType(), fingerprintAssets()],
   server: {
     host: true,
     port: 5173,

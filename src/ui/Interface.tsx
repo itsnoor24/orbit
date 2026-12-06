@@ -15,6 +15,7 @@ type Props = {
   notice: string
   inboxCount: number
   inboxOpen: boolean
+  onFindSelf?: () => void
   onToggleInbox: () => void
 }
 
@@ -26,6 +27,7 @@ export function Interface({
   notice,
   inboxCount,
   inboxOpen,
+  onFindSelf,
   onToggleInbox,
 }: Props) {
   const visible = phase !== 'boot'
@@ -33,6 +35,15 @@ export function Interface({
     <>
       {visible && !portrait && <SoundToggle />}
       {visible && !portrait && <InboxButton count={inboxCount} open={inboxOpen} onToggle={onToggleInbox} />}
+      {phase === 'play' && !portrait && !inboxOpen && onFindSelf && (
+        <button className="find-self-icon" data-ui="find-self" type="button"
+          aria-label="Find yourself" title="Find yourself" onClick={onFindSelf}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M4 16v3a1 1 0 0 0 1 1h3m12-4v3a1 1 0 0 1-1 1h-3" />
+            <path className="find-self-star" d="m12 7 1.5 3 3.3.5-2.4 2.4.6 3.4-3-1.6-3 1.6.6-3.4-2.4-2.4 3.3-.5z" />
+          </svg>
+        </button>
+      )}
       {notice && <p className="garden-notice" role="status">{notice}</p>}
       <Joystick enabled={phase === 'play' && !portrait && !inboxOpen} />
       {phase === 'play' && !portrait && <p className="hint">Drag to look</p>}

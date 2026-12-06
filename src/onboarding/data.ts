@@ -4,7 +4,7 @@ import { normalizeTaxonomySelections, type TaxonomyId } from './taxonomy'
 export type OnboardingData = {
   fullName: string
   occupation: string
-  bio?: string
+  bio: string
   linkedIn: string
   offering: TaxonomyId[]
   seeking: TaxonomyId[]
@@ -19,7 +19,7 @@ export const bioLimit = 160
 const storageKey = 'orbit:onboarding:v2'
 const legacyStorageKey = 'orbit:onboarding:v1'
 const blank: OnboardingData = {
-  fullName: '', occupation: '', linkedIn: '', offering: [], seeking: [], archetype: null,
+  fullName: '', occupation: '', bio: '', linkedIn: '', offering: [], seeking: [], archetype: null,
 }
 
 export function readOnboarding(eventSlug: string): { data: OnboardingData; step: number; completed: boolean } {
@@ -78,6 +78,7 @@ export function validateStep(step: number, data: OnboardingData) {
   if (step === 1) {
     if (!data.fullName.trim()) return 'Enter your full name.'
     if (!data.occupation.trim()) return 'Tell us what you do.'
+    if (!data.bio.trim()) return 'Write a short bio.'
     if (!data.linkedIn.trim()) return 'Enter your LinkedIn URL.'
     if (!linkedInProfileUrl(data.linkedIn)) return 'Enter a valid LinkedIn URL.'
   }

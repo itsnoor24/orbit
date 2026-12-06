@@ -31,10 +31,11 @@ const headings = [
   'What are you seeking?',
 ]
 
-export function Onboarding({ eventSlug, savedProfile = null, onEnter }: {
+export function Onboarding({ eventSlug, savedProfile = null, onEnter, onPreload }: {
   eventSlug: string
   savedProfile?: Partial<OnboardingData> | null
   onEnter: (data: OnboardingData) => void | Promise<void>
+  onPreload: (archetype: NonNullable<OnboardingData['archetype']>) => void
 }) {
   const [initial] = useState(() => mergeSeed(eventSlug, savedProfile))
   const [data, setData] = useState(initial.data)
@@ -50,6 +51,10 @@ export function Onboarding({ eventSlug, savedProfile = null, onEnter }: {
   const selectionError = selectionMode ? validateStep(step, data) : ''
 
   useEffect(() => { saveOnboarding(data, step, completed, eventSlug) }, [data, step, completed, eventSlug])
+  const archetype = data.archetype
+  useEffect(() => {
+    if (step >= 3 && archetype) onPreload(archetype)
+  }, [archetype, onPreload, step])
   useEffect(() => {
     if (!navigated.current) return
     panel.current?.scrollTo(0, 0)
@@ -83,7 +88,7 @@ export function Onboarding({ eventSlug, savedProfile = null, onEnter }: {
       ...data,
       fullName: data.fullName.trim(),
       occupation: data.occupation.trim(),
-      bio: data.bio?.trim() || undefined,
+      bio: data.bio.trim(),
       linkedIn: linkedInProfileUrl(data.linkedIn) ?? data.linkedIn.trim(),
     }
     saveOnboarding(profile, step, true, eventSlug)
@@ -134,13 +139,13 @@ export function Onboarding({ eventSlug, savedProfile = null, onEnter }: {
                   {field('fullName', 'Full name', { autoComplete: 'name' })}
                   {field('occupation', 'Occupation / what you do', { autoComplete: 'organization-title' })}
                   {field('linkedIn', 'LinkedIn URL', { placeholder: 'linkedin.com/in/your-name', autoComplete: 'url' })}
-                  <label className="onboarding-field">
-                    <span>Short bio (optional)</span>
-                    <textarea name="bio" rows={2} value={data.bio ?? ''} maxLength={bioLimit}
-                      aria-describedby="onboarding-bio-limit"
+                  <label className="onboarding-field" htmlFor="bio">
+                    <span>Short bio</span>
+                    <textarea id="bio" name="bio" rows={2} value={data.bio} maxLength={bioLimit}
+                      aria-required="true" aria-describedby="onboarding-bio-limit"
                       onChange={(event) => update('bio', event.target.value)} />
                     <small id="onboarding-bio-limit" className="onboarding-field-count">
-                      {data.bio?.length ?? 0}/{bioLimit} characters
+                      {data.bio.length}/{bioLimit} characters
                     </small>
                   </label>
                 </div>

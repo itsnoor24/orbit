@@ -1,6 +1,7 @@
 import { Howl, Howler } from 'howler'
+import { assetUrl } from '../assetUrl'
 
-const SRC = '/audio/first_light_particles.wav'
+const SRC = assetUrl('/audio/first_light_particles.mp3')
 const VOLUME = 0.3
 const FADE_MS = 5600
 
@@ -31,7 +32,7 @@ let phoneHasPlayed = false
 function createTrack(html5: boolean) {
   const sound = new Howl({
     src: [SRC],
-    format: ['wav'],
+    format: ['mp3'],
     html5,
     loop: true,
     preload: true,
@@ -127,7 +128,7 @@ function watchPhoneSoundtrack(node: HTMLAudioElement) {
       return
     }
     lastTime = time
-    // A 24MB file can sit at the same timestamp while it buffers. Pausing
+    // Playback can sit at the same timestamp while it buffers. Pausing
     // that and calling play() again is outside the tap, so the browser
     // refuses and the soundtrack never comes back.
     const waiting = node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
