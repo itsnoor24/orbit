@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { playEffect } from '../audio/effects'
 import type { Attendee } from '../experience/attendees'
 import { archetypes, type Archetype } from '../experience/characterAssets'
@@ -27,6 +27,20 @@ export function Discover({ filters, matches, people, localId, population, onOpen
   )
   const filterKey = [...filters].sort().join('|')
   const scrollKey = useRef(filterKey)
+  const root = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    function dismiss(event: PointerEvent) {
+      const target = event.target as Element | null
+      if (!target || root.current?.contains(target)) return
+      // Profiles opened from the results list are modal dialogs; keep the panel for when they close.
+      if (target.closest?.('dialog[open]')) return
+      setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    return () => document.removeEventListener('pointerdown', dismiss, true)
+  }, [open])
 
   useLayoutEffect(() => {
     const node = resultsRef.current
@@ -50,7 +64,7 @@ export function Discover({ filters, matches, people, localId, population, onOpen
   }
 
   return (
-    <div className="discover" data-ui="discover" onKeyDown={(event) => {
+    <div ref={root} className="discover" data-ui="discover" onKeyDown={(event) => {
       if (event.key !== 'Escape' || !open) return
       setOpen(false)
       trigger.current?.focus()
