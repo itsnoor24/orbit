@@ -1119,7 +1119,7 @@ button {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  top: calc(var(--orbit-visible-top, 0px) + 8px + env(safe-area-inset-top));
+  top: calc(8px + env(safe-area-inset-top));
   bottom: calc(var(--orbit-keyboard-inset, 0px) + 8px);
   height: auto;
   max-height: none;

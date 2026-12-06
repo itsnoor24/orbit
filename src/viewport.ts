@@ -46,6 +46,30 @@ function editable(node: Element | null): node is HTMLElement {
     || (node instanceof HTMLElement && node.isContentEditable)
 }
 
+const standalone = typeof window !== 'undefined' && (
+  window.matchMedia('(display-mode: standalone)').matches
+  || (navigator as Navigator & { standalone?: boolean }).standalone === true
+)
+
+/**
+ * A home-screen app on iPhone always fills the whole screen, but iOS can
+ * report a visual/layout viewport that stops short by the status bar height
+ * (the black-translucent bar overlays the page). Use the screen size for the
+ * current orientation instead, when the width confirms it is full screen.
+ */
+function standaloneHeight(width: number) {
+  if (!standalone || !touch) return undefined
+  const { width: a, height: b } = screen
+  if (Math.abs(width - a) <= 2) return b
+  if (Math.abs(width - b) <= 2) return a
+  return undefined
+}
+
+/** Full frame height while the keyboard is closed. */
+function fullHeight(width: number, height: number) {
+  return Math.max(height, standaloneHeight(width) ?? 0)
+}
+
 function apply() {
   const viewport = window.visualViewport
   if (!viewport) return
@@ -56,6 +80,7 @@ function apply() {
   const width = Math.floor(viewport.width)
   const height = Math.floor(viewport.height)
   if (width < 2 || height < 2) return
+  const full = fullHeight(width, height)
 
   // Only touch devices have an on-screen keyboard; on desktop a shorter window is a real resize.
   const focused = touch && editable(document.activeElement)
@@ -66,7 +91,7 @@ function apply() {
     // Rotation or a real resize. If typing, the visual height excludes the
     // keyboard, so take the full height from the layout viewport instead.
     frame.width = width
-    frame.height = focused ? html.clientHeight : height
+    frame.height = focused ? Math.max(html.clientHeight, standaloneHeight(width) ?? 0) : full
     holdUntil = 0
   } else if (frame.height - height > keyboardThreshold) {
     if (focused) {
@@ -75,7 +100,8 @@ function apply() {
       window.clearTimeout(settleTimer)
       // Interim events during a rotation can carry the old orientation's
       // height; the layout viewport is the upper bound while typing.
-      if (frame.height > html.clientHeight) frame.height = html.clientHeight
+      const cap = Math.max(html.clientHeight, standaloneHeight(width) ?? 0)
+      if (frame.height > cap) frame.height = cap
     } else {
       // Focus left while the keyboard is still on screen (switching fields or
       // the keyboard is animating closed). Hold briefly before accepting a
@@ -83,7 +109,7 @@ function apply() {
       const now = performance.now()
       if (!holdUntil) holdUntil = now + settleDelay
       if (now >= holdUntil) {
-        frame.height = height
+        frame.height = full
         holdUntil = 0
       } else {
         window.clearTimeout(settleTimer)
@@ -91,7 +117,7 @@ function apply() {
       }
     }
   } else {
-    frame.height = height
+    frame.height = full
     holdUntil = 0
   }
 
@@ -102,11 +128,15 @@ function apply() {
   if (frame.height !== previous.height) html.style.setProperty('--orbit-viewport-height', `${frame.height}px`)
 
   if (frame.keyboard) {
-    const root = document.getElementById('root') ?? html
-    const box = root.getBoundingClientRect()
-    const top = Math.max(0, Math.round(viewport.offsetTop - box.top))
-    html.style.setProperty('--orbit-visible-top', `${top}px`)
-    html.style.setProperty('--orbit-visible-height', `${height}px`)
+    // iOS may scroll the document as well as panning the visual viewport, and
+    // offsetTop is then ambiguous. Undo the document scroll so the frame sits
+    // at the layout viewport origin and offsetTop alone locates the visible region.
+    if (window.scrollX || window.scrollY) window.scrollTo(0, 0)
+    // Only the bottom edge is fitted: scrollers end where the keyboard begins
+    // and keep their top at the frame origin. iOS can report an offsetTop pan it
+    // has not (or no longer) applied, so nothing is ever moved down by it.
+    const box = (document.getElementById('root') ?? html).getBoundingClientRect()
+    const top = Math.min(Math.max(0, Math.round(viewport.offsetTop)), Math.max(0, Math.round(box.height - height)))
     html.style.setProperty('--orbit-keyboard-inset', `${Math.max(0, Math.round(box.height - top - height))}px`)
     html.dataset.orbitKeyboard = ''
     const visible = `${top}:${height}`
@@ -114,8 +144,6 @@ function apply() {
     lastVisible = visible
   } else if (wasKeyboard) {
     delete html.dataset.orbitKeyboard
-    html.style.removeProperty('--orbit-visible-top')
-    html.style.removeProperty('--orbit-visible-height')
     html.style.removeProperty('--orbit-keyboard-inset')
     lastVisible = ''
     // iOS can leave the document scrolled after the keyboard closes even with overflow hidden.
@@ -171,6 +199,12 @@ function start() {
   viewport.addEventListener('resize', apply)
   viewport.addEventListener('scroll', apply)
   window.addEventListener('resize', apply)
+  // iOS scrolls the document to reveal a focused field even with overflow hidden,
+  // lifting the whole app under the status bar. Keep it pinned; the onboarding
+  // scroller reveals the field instead.
+  window.addEventListener('scroll', () => {
+    if (frame.keyboard && (window.scrollX || window.scrollY)) apply()
+  }, { passive: true })
   window.addEventListener('orientationchange', refreshAfterRotation)
   screen.orientation?.addEventListener?.('change', refreshAfterRotation)
   window.addEventListener('focusin', () => {

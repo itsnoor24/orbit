@@ -49,10 +49,7 @@ body:has(.onboarding-form),
 /* While the keyboard is open, scroll only within the region above it. The
    background and frame stay full size, so nothing reflows behind the keyboard. */
 :root[data-orbit-keyboard] .onboarding-scroll {
-  top: var(--orbit-visible-top, 0px);
-  bottom: auto;
-  height: var(--orbit-visible-height, 100%);
-  -webkit-overflow-scrolling: touch;
+  bottom: var(--orbit-keyboard-inset, 0px);
 }
 
 .onboarding-mist {

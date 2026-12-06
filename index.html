@@ -38,6 +38,12 @@
         height: 100%;
         height: var(--orbit-viewport-height, 100dvh);
       }
+      @media (display-mode: standalone) {
+        /* Keep the installed app sized to the full screen through WebKit resizes;
+           iOS can report a viewport short by the status bar height. */
+        html { height: max(100%, 100vh); }
+        #root { height: max(100%, var(--orbit-viewport-height, 100%)); }
+      }
       #orbit-startup {
         position: absolute;
         inset: 0;
