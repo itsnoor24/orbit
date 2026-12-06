@@ -8,6 +8,7 @@ import {
 import type { PlacedAttendee } from './attendees'
 import { archetypeIds, archetypes } from './characterAssets'
 import { WORLD_CHARACTER_SCALE } from './Npc'
+import { bodyAt } from './strollBodies'
 
 const NO_RAYCAST = () => undefined
 const archetypeUrls = archetypeIds.map((id) => archetypes[id].url)
@@ -108,7 +109,10 @@ export function DiscoveryGlow({ attendees, matches, ready, paused, reducedMotion
       }
       levels.set(id, fade)
 
-      const [x, y, z] = slot.position
+      const [homeX, y, homeZ] = slot.position
+      const body = bodyAt(id)
+      const x = body?.x ?? homeX
+      const z = body?.z ?? homeZ
       const distance = Math.hypot(camera.position.x - x, camera.position.z - z)
       const nearby = 1 - MathUtils.smoothstep(distance, 19, 32)
       if (!nearby) continue

@@ -16,10 +16,15 @@ const phone =
   (/iPhone|iPad|Android/i.test(navigator.userAgent) ||
     (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches))
 
+let desired = false
+let muted = false
+let gesturesArmed = false
+let desktopLaunching = false
+let desktopFaded = false
+let fadeStartedAt = 0
 let track: Howl | null = phone ? null : createTrack(false)
 let media: HTMLAudioElement | null = null
-let started = false
-let muted = false
+let phoneWatching = false
 let phonePlayPending = false
 let phoneHasPlayed = false
 
@@ -35,7 +40,11 @@ function createTrack(html5: boolean) {
   sound.once('loaderror', () => {
     if (!html5) {
       sound.unload()
+      desktopLaunching = false
+      desktopFaded = false
+      fadeStartedAt = 0
       track = createTrack(true)
+      if (desired && !muted) resumeDesktopSoundtrack()
     }
   })
   if (html5) armNativeLoop(sound)
@@ -106,13 +115,24 @@ function watchPhoneSoundtrack(node: HTMLAudioElement) {
   node.addEventListener('error', recover)
 
   let lastTime = node.currentTime
+  let moved = false
   let stalledChecks = 0
   window.setInterval(() => {
     const time = node.currentTime
-    const stalled = phoneHasPlayed && !phonePlayPending && !muted && !document.hidden &&
-      !node.paused && !node.ended && time === lastTime
-    if (time !== lastTime) recoveryAttempted = false
+    if (time !== lastTime) {
+      moved = true
+      recoveryAttempted = false
+      stalledChecks = 0
+      lastTime = time
+      return
+    }
     lastTime = time
+    // A 24MB file can sit at the same timestamp while it buffers. Pausing
+    // that and calling play() again is outside the tap, so the browser
+    // refuses and the soundtrack never comes back.
+    const waiting = node.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
+    const stalled = moved && phoneHasPlayed && !phonePlayPending && !muted && !document.hidden &&
+      !waiting && !node.paused && !node.ended
     stalledChecks = stalled ? stalledChecks + 1 : 0
     if (stalledChecks === 2 && !recoveryAttempted) {
       // Some mobile interruptions freeze the clock without firing a pause event.
@@ -123,45 +143,103 @@ function watchPhoneSoundtrack(node: HTMLAudioElement) {
   }, 3000)
 }
 
-/** Call from the enter tap. A second call does not restart playback. */
-export function startSoundtrack() {
-  if (started) return
-  started = true
+function armPlaybackGestures() {
+  if (gesturesArmed || typeof window === 'undefined') return
+  gesturesArmed = true
+  const retry = () => {
+    if (!desired || muted || document.hidden) return
+    if (phone) resumePhoneSoundtrack()
+    else resumeDesktopSoundtrack()
+  }
+  // Capture phase so a drag on the garden counts even if the canvas stops the event.
+  window.addEventListener('pointerdown', retry, true)
+  window.addEventListener('keydown', retry, true)
+  window.addEventListener('touchend', retry, true)
+  window.addEventListener('pageshow', retry)
+  document.addEventListener('visibilitychange', retry)
+}
 
-  if (phone) {
-    const node = phoneMedia()
-    node.muted = muted
-    // iOS only accepts play() inside this tap. Howler waits until the whole
+function startPhoneSoundtrack() {
+  const node = phoneMedia()
+  node.muted = muted
+  if (!phoneWatching) {
+    phoneWatching = true
+    // iOS only accepts play() inside the tap. Howler waits until the whole
     // file can play through, which is after the gesture has expired.
     node.volume = 0.12
     watchPhoneSoundtrack(node)
-    playPhoneMedia(node)
-    window.addEventListener('click', resumePhoneSoundtrack, true)
-    window.addEventListener('touchend', resumePhoneSoundtrack, true)
-    window.addEventListener('pageshow', resumePhoneSoundtrack)
-    document.addEventListener('visibilitychange', resumePhoneSoundtrack)
-    return
   }
+  playPhoneMedia(node)
+}
 
-  if (!track) return
+function resumeDesktopSoundtrack() {
+  if (!track || muted || document.hidden) return
   const ctx = Howler.ctx
   if (ctx && ctx.state !== 'running') {
-    void ctx.resume()
+    void ctx.resume().then(() => {
+      if (ctx.state === 'running') (Howler as { state?: string }).state = 'running'
+    }).catch(() => undefined)
     // Howler otherwise waits for the resume promise, which leaves the
     // user-gesture window and iOS refuses to start the buffer.
     ;(Howler as { state?: string }).state = 'running'
   }
-  track.mute(false)
-  track.volume(0.001)
-  track.play()
-  // A ramp that begins at absolute zero is ignored on Safari.
-  track.fade(0.001, VOLUME, FADE_MS)
+  if (track.playing() || desktopLaunching) {
+    // A fade scheduled while the context was suspended never moves the gain.
+    // If the ramp should already have finished, bring the track up now.
+    if (fadeStartedAt && performance.now() - fadeStartedAt > FADE_MS + 400 && track.volume() < VOLUME * 0.5) {
+      track.volume(VOLUME)
+    }
+    return
+  }
+  desktopLaunching = true
+  try {
+    track.mute(muted)
+    const from = desktopFaded ? VOLUME : 0.001
+    track.volume(from)
+    const id = track.play()
+    if (id == null) {
+      desktopLaunching = false
+      return
+    }
+    if (!desktopFaded) {
+      desktopFaded = true
+      fadeStartedAt = performance.now()
+      // A ramp that begins at absolute zero is ignored on Safari.
+      track.fade(0.001, VOLUME, FADE_MS)
+    }
+  } catch {
+    desktopLaunching = false
+    desktopFaded = false
+    fadeStartedAt = 0
+    return
+  }
+  const release = () => { desktopLaunching = false }
+  track.once('play', release)
+  track.once('playerror', () => {
+    desktopLaunching = false
+    desktopFaded = false
+    fadeStartedAt = 0
+  })
+}
+
+/** Call from the enter tap. A later call does not restart playback. */
+export function startSoundtrack() {
+  desired = true
+  armPlaybackGestures()
+  if (phone) {
+    startPhoneSoundtrack()
+    return
+  }
+  resumeDesktopSoundtrack()
 }
 
 export function toggleSoundtrackMuted() {
   muted = !muted
   if (media) media.muted = muted
-  if (!muted) resumePhoneSoundtrack()
   track?.mute(muted)
+  if (!muted && desired) {
+    if (phone) resumePhoneSoundtrack()
+    else resumeDesktopSoundtrack()
+  }
   return muted
 }

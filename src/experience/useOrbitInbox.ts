@@ -26,11 +26,11 @@ export function useOrbitInbox(localId: string, eventId: string, inboxOpen: boole
         loadIntroductions(),
       ])
       if (id !== request.current) return
-      const ids = new Set(nextMessages.map((message) => message.id))
+      const ids = new Set(nextMessages.filter(visibleOrbitMessage).map((message) => message.id))
       if (known.current) {
         for (const messageId of ids) {
           if (!known.current.has(messageId)) {
-            playEffect('popup')
+            playEffect('notification')
             break
           }
         }

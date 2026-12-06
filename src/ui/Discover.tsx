@@ -1,25 +1,42 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { playEffect } from '../audio/effects'
-import { quickFilters, type DiscoveryFilter, type DiscoverySide } from '../experience/discovery'
-import { taxonomyGroups } from '../onboarding/taxonomy'
+import type { Attendee } from '../experience/attendees'
+import { archetypes, type Archetype } from '../experience/characterAssets'
+import { matchedDiscoveryTopics, quickFilters, type DiscoveryFilter, type DiscoveryHit } from '../experience/discovery'
 import './discover.css'
 
-const sections: readonly { side: DiscoverySide; label: string }[] = [
-  { side: 'offering', label: 'Offering' },
-  { side: 'seeking', label: 'Seeking' },
-]
-
-export function Discover({ filters, matches, population, onToggle, onClear }: {
+export function Discover({ filters, matches, people, localId, population, onOpen, onToggle, onClear }: {
   filters: ReadonlySet<DiscoveryFilter>
-  matches: number
+  matches: ReadonlySet<string>
+  people: readonly Attendee[]
+  localId: string
   population: number
+  onOpen: (userId: string) => void
   onToggle: (filter: DiscoveryFilter) => void
   onClear: () => void
 }) {
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const trigger = useRef<HTMLButtonElement>(null)
-  const count = filters.size ? matches : population
+  const resultsRef = useRef<HTMLUListElement>(null)
+  const resultsScroll = useRef(0)
+  const count = filters.size ? matches.size : population
+  const results = useMemo(
+    () => listMatches(people, localId, filters, matches),
+    [people, localId, filters, matches],
+  )
+  const filterKey = [...filters].sort().join('|')
+  const scrollKey = useRef(filterKey)
+
+  useLayoutEffect(() => {
+    const node = resultsRef.current
+    if (!node) return
+    if (scrollKey.current !== filterKey) {
+      scrollKey.current = filterKey
+      resultsScroll.current = 0
+    }
+    if (node.scrollTop !== resultsScroll.current) node.scrollTop = resultsScroll.current
+  }, [filterKey, results])
 
   function chip(filter: DiscoveryFilter, label: string) {
     return (
@@ -69,24 +86,111 @@ export function Discover({ filters, matches, population, onToggle, onClear }: {
           }}>Clear all</button>
         </div>
         <div className="discover-scroll">
-          <div className="discover-chips" role="group" aria-label="Quick filters">
+          <div className="discover-chips" role="group" aria-label="Filters">
             {quickFilters.map(({ filter, label }) => chip(filter, label))}
           </div>
-          {sections.map(({ side, label }) => (
-            <details key={side} className="discover-section">
-              <summary>{label}</summary>
-              {taxonomyGroups.map((group) => (
-                <details key={group.id} className="discover-category">
-                  <summary>{group.label}</summary>
-                  <div className="discover-chips">
-                    {group.options.map((option) => chip(`${side}:${option.id}`, option[side]))}
-                  </div>
-                </details>
-              ))}
-            </details>
-          ))}
         </div>
+        {filters.size > 0 && (
+          <ul
+            ref={resultsRef}
+            className="discover-results"
+            aria-label="Matching attendees"
+            onScroll={(event) => { resultsScroll.current = event.currentTarget.scrollTop }}
+          >
+            {results.length === 0 ? (
+              <li className="discover-empty">No one in the garden matches these filters.</li>
+            ) : results.map(({ person, hits }) => {
+              const archetype = archetypes[person.archetype]
+              const name = person.profile?.fullName?.trim() || archetype.name
+              return (
+                <li key={person.id}>
+                  <button type="button" className="discover-result" onClick={() => {
+                    if (resultsRef.current) resultsScroll.current = resultsRef.current.scrollTop
+                    onOpen(person.id)
+                  }}>
+                    <CharacterThumb archetype={person.archetype} />
+                    <span className="discover-result-copy">
+                      <span className="discover-result-name">{name}</span>
+                      <span className="discover-result-role">{archetype.name}</span>
+                      <span className="discover-result-hits">
+                        {hits.map((hit) => (
+                          <span key={`${hit.side}:${hit.id}`} className="discover-hit" data-side={hit.side}>{hit.label}</span>
+                        ))}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </section>
     </div>
+  )
+}
+
+function listMatches(
+  people: readonly Attendee[],
+  localId: string,
+  filters: ReadonlySet<DiscoveryFilter>,
+  matches: ReadonlySet<string>,
+) {
+  const seen = new Set<string>()
+  const rows: { person: Attendee; hits: DiscoveryHit[] }[] = []
+  for (const person of people) {
+    if (person.id === localId || seen.has(person.id) || !matches.has(person.id)) continue
+    const hits = matchedDiscoveryTopics(person.profile, filters)
+    if (!hits.length) continue
+    seen.add(person.id)
+    rows.push({ person, hits })
+  }
+  return rows
+}
+
+function CharacterThumb({ archetype }: { archetype: Archetype }) {
+  const { color } = archetypes[archetype]
+  return (
+    <span className={`discover-thumb discover-thumb-${archetype}`} style={{ '--accent': color } as CSSProperties} aria-hidden="true">
+      <ThumbArt archetype={archetype} />
+    </span>
+  )
+}
+
+function ThumbArt({ archetype }: { archetype: Archetype }) {
+  if (archetype === 'artist') {
+    return (
+      <svg viewBox="0 0 36 36">
+        <path d="M18 7.5 22 14h-8L18 7.5Z" />
+        <circle cx="18" cy="18" r="4.2" />
+        <path d="M10 29c1.4-4.4 4.2-6.4 8-6.4s6.6 2 8 6.4" />
+      </svg>
+    )
+  }
+  if (archetype === 'explorer') {
+    return (
+      <svg viewBox="0 0 36 36">
+        <path d="M10 16.5c.4-6 3.2-9 8-9s7.6 3 8 9c-2.2-1.6-4.8-2.2-8-2.2s-5.8.6-8 2.2Z" />
+        <circle cx="18" cy="19" r="3.6" />
+        <path d="M10.5 29c1.3-4 4-5.8 7.5-5.8s6.2 1.8 7.5 5.8" />
+      </svg>
+    )
+  }
+  if (archetype === 'connector') {
+    return (
+      <svg viewBox="0 0 36 36">
+        <circle cx="18" cy="17.5" r="4" />
+        <path d="M11 15.5c.2-4.2 2.8-6.6 7-6.6 2.4 0 4.2.8 5.4 2.2" />
+        <path d="M10.5 29c1.4-4.2 4.2-6.2 7.5-6.2s6.1 2 7.5 6.2" />
+        <path d="M24.5 11.5c1.6.3 2.6 1.4 3 3" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 36 36">
+      <path d="M12 15.2c.3-4.6 2.6-7.2 6-7.2s5.7 2.6 6 7.2c-1.6 1.2-3.6 1.8-6 1.8s-4.4-.6-6-1.8Z" />
+      <circle cx="18" cy="18.2" r="3.3" />
+      <path d="M9.5 29c1.2-4.6 4.2-6.6 8.5-6.6s7.3 2 8.5 6.6" />
+      <path d="M8.5 20.5h4.2v5H8.5z" />
+    </svg>
   )
 }

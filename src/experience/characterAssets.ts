@@ -39,3 +39,14 @@ export const archetypes = {
 
 export type Archetype = keyof typeof archetypes
 export const archetypeIds = Object.keys(archetypes) as Archetype[]
+
+/** The prop each adventurer is authored to hold. Parent these to the hand slots. */
+export const heldGear: Record<Archetype, { right: string; left?: string }> = {
+  builder: {
+    right: `${CHARACTER_PACK}/Assets/gltf/sword_1handed.gltf`,
+    left: `${CHARACTER_PACK}/Assets/gltf/shield_round.gltf`,
+  },
+  artist: { right: `${CHARACTER_PACK}/Assets/gltf/staff.gltf` },
+  explorer: { right: `${CHARACTER_PACK}/Assets/gltf/dagger.gltf` },
+  connector: { right: `${CHARACTER_PACK}/Assets/gltf/dagger.gltf` },
+}

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { playEffect } from '../audio/effects'
 import {
   loadConnections, loadMeetings, loadNames, meetPerson, respondToConnection,
   type ConnectionEdge, type MeetingRecord,
@@ -34,19 +35,38 @@ export function useConnections(localId: string, eventId: string) {
   const [edges, setEdges] = useState<ConnectionEdge[]>([])
   const [meetings, setMeetings] = useState<MeetingRecord[]>([])
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
+  const knownIncoming = useRef<Set<string> | null>(null)
+
+  const hearIncoming = useCallback((nextEdges: readonly ConnectionEdge[]) => {
+    const ids = new Set(
+      nextEdges
+        .filter((edge) => edge.status === 'pending' && edge.initiatedBy !== localId)
+        .map((edge) => edge.id),
+    )
+    if (knownIncoming.current) {
+      for (const id of ids) {
+        if (!knownIncoming.current.has(id)) {
+          playEffect('notification')
+          break
+        }
+      }
+    }
+    knownIncoming.current = ids
+  }, [localId])
 
   const refresh = useCallback(async () => {
     const [nextEdges, nextMeetings] = await Promise.all([
       loadConnections(),
       loadMeetings(eventId),
     ])
+    hearIncoming(nextEdges)
     setEdges(nextEdges)
     setMeetings(nextMeetings)
     const incomingIds = nextEdges
       .filter((edge) => edge.status === 'pending' && edge.initiatedBy !== localId)
       .map((edge) => otherUser(edge, localId))
     setNames(await loadNames(incomingIds))
-  }, [eventId, localId])
+  }, [eventId, hearIncoming, localId])
 
   useEffect(() => {
     let cancel = false
@@ -57,6 +77,7 @@ export function useConnections(localId: string, eventId: string) {
           loadMeetings(eventId),
         ])
         if (cancel) return
+        hearIncoming(nextEdges)
         setEdges(nextEdges)
         setMeetings(nextMeetings)
         const incomingIds = nextEdges
@@ -89,7 +110,7 @@ export function useConnections(localId: string, eventId: string) {
       window.removeEventListener('online', onOnline)
       void supabase.removeChannel(channel)
     }
-  }, [eventId, localId])
+  }, [eventId, hearIncoming, localId])
 
   const incoming: IncomingRequest[] = edges
     .filter((edge) => edge.status === 'pending' && edge.initiatedBy !== localId)

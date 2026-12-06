@@ -158,13 +158,13 @@ begin
   from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
   where recommendation.recipient_id = v_noor and recommendation.subject_id = v_sam and recommendation.kind = 'reciprocal';
-  perform pg_temp.expect(v_text = 'You should meet Sam Rivera! They''re the Artist, offering UI/UX design and looking for AI & ML specialists. You both have something the other is looking for.', 'reciprocal copy uses semantic labels');
+  perform pg_temp.expect(v_text = 'You should meet Sam Rivera! They''re an artist, offering UI/UX design and looking for AI & ML specialists. You both have something the other is looking for.', 'reciprocal copy uses semantic labels');
 
   select body into v_text
   from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
   where recommendation.recipient_id = v_sam and recommendation.subject_id = v_noor and recommendation.kind = 'reciprocal';
-  perform pg_temp.expect(v_text = 'You should meet Noor Abbas! They''re the Builder, offering AI & machine learning and looking for UI/UX designers. You both have something the other is looking for.', 'the match is returned in both directions');
+  perform pg_temp.expect(v_text = 'You should meet Noor Abbas! They''re a builder, offering AI & machine learning and looking for UI/UX designers. You both have something the other is looking for.', 'the match is returned in both directions');
 
   select offering_topic into v_text
   from public.recommendations
@@ -175,7 +175,7 @@ begin
   from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
   where recommendation.recipient_id = v_noor and recommendation.subject_id = v_riley;
-  perform pg_temp.expect(v_text = 'You should meet Riley Chen! They''re the Explorer and offer Graphic design, which is something you''re looking for.', 'direct copy names the stored offering');
+  perform pg_temp.expect(v_text = 'You should meet Riley Chen! They''re an explorer and offer Graphic design, which is something you''re looking for.', 'direct copy names the stored offering');
 
   select recommendation.subject_id, recommendation.counterpart_id, recommendation.offering_topic, message.body
   into v_offer, v_other, v_text, v_body
@@ -184,7 +184,7 @@ begin
   where recommendation.recipient_id = v_noor and recommendation.kind = 'warm_introduction';
   perform pg_temp.expect(v_offer = v_alex and v_other = v_james and v_text = 'investment-funding', 'warm introduction points at the confirmed connection');
   perform pg_temp.expect(
-    v_body = 'I think you should meet Alex Kim! They''re the Connector and connected to James Hale, who offers Investment & funding and could help with what you''re seeking. Would you like to request an introduction?',
+    v_body = 'I think you should meet Alex Kim! They''re a connector and connected to James Hale, who offers Investment & funding and could help with what you''re seeking. Would you like to request an introduction?',
     'warm introduction explains the stored relationship'
   );
   perform pg_temp.expect(position('Invests in early teams' in v_body) = 0, 'warm introduction does not reveal a hidden bio');
@@ -194,7 +194,7 @@ begin
   from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
   where recommendation.recipient_id = v_noor and recommendation.subject_id = v_casey and recommendation.kind = 'mutual_connection';
-  perform pg_temp.expect(v_text = 'You should meet Casey Brooks! They''re the Explorer. You''ve both met Morgan Adeyemi, so you already have a way to start the conversation.', 'mutual connection uses a confirmed shared relationship');
+  perform pg_temp.expect(v_text = 'You should meet Casey Brooks! They''re an explorer. You''ve both met Morgan Adeyemi, so you already have a way to start the conversation.', 'mutual connection uses a confirmed shared relationship');
 
   select count(*) into v_count from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
@@ -234,12 +234,12 @@ begin
   from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
   where recommendation.recipient_id = v_casey and recommendation.subject_id = v_jordan and recommendation.active;
-  perform pg_temp.expect(v_text = 'You should meet Jordan Ellis! They''re the Builder and offer Software development, which is something you''re looking for.', 'a new arrival is recommended to people already there');
+  perform pg_temp.expect(v_text = 'You should meet Jordan Ellis! They''re a builder and offer Software development, which is something you''re looking for.', 'a new arrival is recommended to people already there');
   select body into v_text
   from public.orbit_messages message
   join public.recommendations recommendation on recommendation.id = message.recommendation_id
   where recommendation.recipient_id = v_jordan and recommendation.subject_id = v_casey and recommendation.active;
-  perform pg_temp.expect(v_text = 'You should meet Casey Brooks! They''re the Explorer and are looking for Software developers, which is something you offer.', 'people already there are recommended to the new arrival');
+  perform pg_temp.expect(v_text = 'You should meet Casey Brooks! They''re an explorer and are looking for Software developers, which is something you offer.', 'people already there are recommended to the new arrival');
 
   perform pg_temp.attend(v_pat, v_cap, 'explorer', 'explorer-1', array['legal'], array['software-development']);
   for i in 2..7 loop

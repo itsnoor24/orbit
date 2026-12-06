@@ -13,6 +13,7 @@ type GatheringProp = {
   firstSlot: number
   sites: readonly PropSite[]
   seats: readonly PlanarPosition[]
+  around: readonly PlanarPosition[]
 }
 
 export type PropCluster = {
@@ -24,18 +25,34 @@ export type PropCluster = {
   slots: SpawnSlot[]
 }
 
-// Seats are ordered around the working side (+Z): the easel canvas, or the
-// workbench vice. Knight bodies are about 1.05 wide, so neighboring seats stay
-// far enough apart that the capes do not overlap. Sites and seat ordering are
-// part of the slot map.
-// A shallow arc on the working side. Full size keeps about 1.7m between bodies.
-const gatheringSeats = [
-  [-1.93, 1.22],
-  [-0.85, 2.51],
-  [0.85, 2.51],
-  [1.93, 1.22],
+// Four sides of the prop, in order, so the first arrivals already stand on
+// different sides. Offsets are meters from the model origin: side, then front.
+// Neighboring spots stay about 1.5m apart, outside the mesh.
+const builderAround = [
+  [0, 1.05],
+  [-1.25, 0.05],
+  [0, -0.95],
+  [1.25, 0.05],
 ] as const
-const seatWallClearance = 1.2
+const artistAround = [
+  [0, 0.93],
+  [-1.09, -0.17],
+  [0, -1.26],
+  [1.09, -0.17],
+] as const
+const explorerAround = [
+  [-0.05, 1.25],
+  [-1.15, 0.1],
+  [-0.05, -1.05],
+  [1.05, 0.1],
+] as const
+const connectorAround = [
+  [-0.01, 1.56],
+  [-1.22, 0.17],
+  [-0.01, -1.23],
+  [1.2, 0.17],
+] as const
+const seatWallClearance = 1.05
 const artistSites = [
   [-2.125, -1.875, 2],
   [-7.375, -6.125, 15],
@@ -46,6 +63,34 @@ const artistSites = [
   [-11.625, -3.875, 7],
   [-8.875, -7.875, 3],
   [-5.125, -10.125, 1],
+] as const
+
+// Connector sites sit on open cobbles on the connector side of the courtyard.
+// The arc faces the campfire, and the outermost fire fills first.
+const connectorSites = [
+  [-9.6, 8.1, 5],
+  [-11, 5.65, 3],
+  [-2.6, 11.25, 7],
+  [-6.1, 9.85, 5],
+  [-11.35, 2.5, 3],
+  [-7.15, 7.05, 0],
+  [-3.65, 8.8, 0],
+  [-8.55, 4.6, 0],
+  [-8.9, 1.45, 0],
+] as const
+
+// Explorer sites sit on open cobbles on the explorer side of the courtyard.
+// The arc faces the telescope, and the outermost telescope fills first.
+const explorerSites = [
+  [7.8, 8.45, 10],
+  [10.25, 4.95, 11],
+  [3.95, 10.9, 9],
+  [1.15, 11.25, 7],
+  [5, 8.45, 0],
+  [7.45, 5.65, 0],
+  [2.2, 8.8, 0],
+  [4.65, 5.65, 0],
+  [6.4, 3.2, 0],
 ] as const
 
 // Builder sites sit on open cobbles on the builder side of the courtyard.
@@ -69,8 +114,9 @@ const gatheringProps: Partial<Record<Archetype, GatheringProp>> = {
     color: '#f3c7c0',
     radius: 0.46,
     firstSlot: 37, // builder-1 through builder-36 retain their original positions.
-    // Along the vise side (+Z). The vise is on the left end of this bench.
+    // Compact fallback if a full ring will not fit. The vise is on the left end.
     seats: [[-0.72, 0.92], [-0.28, 1.22], [0.32, 1.28], [0.78, 1.0]],
+    around: builderAround,
     sites: builderSites,
   },
   artist: {
@@ -80,7 +126,30 @@ const gatheringProps: Partial<Record<Archetype, GatheringProp>> = {
     radius: 0.39,
     firstSlot: 37, // artist-1 through artist-36 retain their original positions.
     seats: [[-0.94, 0.45], [-0.57, 1.28], [0.35, 1.43], [1.02, 0.68]],
+    around: artistAround,
     sites: artistSites,
+  },
+  connector: {
+    url: '/models/campfire.glb',
+    // The flames reach 0.72, about a connector's chest. The logs stick out toward +Z.
+    scale: 1,
+    color: '#ffb15a',
+    radius: 0.55,
+    firstSlot: 37, // connector-1 through connector-36 retain their original positions.
+    seats: [[-0.9, 1.35], [-0.32, 1.72], [0.38, 1.76], [1.02, 1.4]],
+    around: connectorAround,
+    sites: connectorSites,
+  },
+  explorer: {
+    url: '/models/telescope.glb',
+    // The authored node is already scaled so the tube stands about 0.9m, at an explorer's eye.
+    scale: 1,
+    color: '#a7ddd1',
+    radius: 0.4,
+    firstSlot: 37, // explorer-1 through explorer-36 retain their original positions.
+    seats: [[-0.94, 0.45], [-0.57, 1.28], [0.35, 1.43], [1.02, 0.68]],
+    around: explorerAround,
+    sites: explorerSites,
   },
 }
 
@@ -104,19 +173,26 @@ export function buildPropClusters(
     const yaw = yawStep * Math.PI / 8
     return placeCompact(collider, model, x, z, yaw)
   })
-  gatherings.forEach((gathering, index) => {
+  const spread = gatherings.map(() => false)
+  const decided = gatherings.map(() => false)
+  const claim = (index: number, avoidCompact: boolean) => {
     const taken = [
       ...blocked,
-      ...gatherings.flatMap((other, otherIndex) => otherIndex === index
-        ? []
-        : [other.position, ...other.slots]),
+      ...gatherings.flatMap((other, otherIndex) => {
+        if (otherIndex === index) return []
+        const kept = spread[otherIndex] || (decided[otherIndex] && !spread[otherIndex]) || avoidCompact
+        return kept ? [other.position, ...other.slots] : [other.position]
+      }),
     ]
-    const spread = placeGathering(collider, archetype, model.radius, gathering.yaw, sites[index][0], sites[index][1], taken)
-    if (spread) {
-      gathering.position = spread.position
-      gathering.slots = spread.slots
-    }
-  })
+    const placed = placeGathering(collider, archetype, model.radius, model.around, gatherings[index].yaw, sites[index][0], sites[index][1], taken)
+    decided[index] = true
+    if (!placed) return
+    gatherings[index].position = placed.position
+    gatherings[index].slots = placed.slots
+    spread[index] = true
+  }
+  gatherings.forEach((_, index) => claim(index, false))
+  gatherings.forEach((_, index) => { if (!spread[index]) claim(index, true) })
   const planned = gatherings.map((gathering, index) => {
     const slots = gathering.slots.map((position, seat) => {
       const slotNumber = model.firstSlot + index * model.seats.length + seat
@@ -143,20 +219,37 @@ export function buildPropClusters(
 function placeCompact(collider: Collider, model: GatheringProp, x: number, z: number, yaw: number) {
   const bench = collider.spawnGround(x, z, model.radius)
   if (bench === null) throw new Error(`Gathering position (${x}, ${z}) is obstructed`)
-  const slots = model.seats.map(([side, front]) => {
+  const slots = layoutSeats(collider, model.seats, x, z, yaw, true)
+  if (!slots) throw new Error(`Gathering position (${x}, ${z}) is obstructed`)
+  return { yaw, position: [x, bench, z] as GroundPosition, slots }
+}
+
+function layoutSeats(
+  collider: Collider,
+  plan: readonly PlanarPosition[],
+  x: number,
+  z: number,
+  yaw: number,
+  strict: boolean,
+) {
+  const slots: GroundPosition[] = []
+  for (const [side, front] of plan) {
     const sx = x + side * Math.cos(yaw) + front * Math.sin(yaw)
     const sz = z - side * Math.sin(yaw) + front * Math.cos(yaw)
-    const y = collider.spawnGround(sx, sz)
-    if (y === null) throw new Error(`Gathering position (${sx}, ${sz}) is obstructed`)
-    return [sx, y, sz] as GroundPosition
-  })
-  return { yaw, position: [x, bench, z] as GroundPosition, slots }
+    const y = strict
+      ? collider.spawnGround(sx, sz)
+      : (collider.spawnGround(sx, sz) ?? collider.lawnGround(sx, sz))
+    if (y === null) return null
+    slots.push([sx, y, sz])
+  }
+  return slots
 }
 
 function placeGathering(
   collider: Collider,
   archetype: Archetype,
   radius: number,
+  plan: readonly PlanarPosition[],
   yaw: number,
   x: number,
   z: number,
@@ -167,38 +260,53 @@ function placeGathering(
   const len = Math.hypot(dx, dz) || 1
   const sideX = -dz / len
   const sideZ = dx / len
-  for (const gap of [1.5, 1.35]) {
-    const scales = gap === 1.5 ? [1, 0.9] : [0.9]
-    const clearance = gap === 1.5 ? seatWallClearance : 0.85
-    for (let pull = 0; pull <= 6.01; pull += 0.25) {
+  const pairGap = 1.25
+  const scales = [1, 0.92]
+  for (const clearance of [seatWallClearance, 0.55]) {
+    for (let pull = 0; pull <= 8.01; pull += 0.5) {
       for (const lateral of [0, 0.8, -0.8, 1.6, -1.6]) {
         const px = x + (dx / len) * pull + sideX * lateral
         const pz = z + (dz / len) * pull + sideZ * lateral
         for (const scale of scales) {
-          const seats: GroundPosition[] = []
-          let open = true
-          for (const [side, front] of gatheringSeats) {
-            const sx = px + side * scale * Math.cos(yaw) + front * scale * Math.sin(yaw)
-            const sz = pz - side * scale * Math.sin(yaw) + front * scale * Math.cos(yaw)
-            const y = collider.spawnGround(sx, sz) ?? collider.lawnGround(sx, sz)
-            const onOwnSide = archetype === 'builder' ? sx >= 0.3 : sx <= -1.3
-            const crowded = !onOwnSide || taken.some(([ox, , oz]) => Math.hypot(sx - ox, sz - oz) < gap)
-              || seats.some(([ox, , oz]) => Math.hypot(sx - ox, sz - oz) < gap)
-            if (y === null || crowded || !clearOfWalls(collider, sx, sz, y, clearance)) {
-              open = false
-              break
-            }
-            seats.push([sx, y, sz])
-          }
-          if (!open) continue
+          const scaled = plan.map(([side, front]) => [side * scale, front * scale] as const)
+          const seats = layoutSeats(collider, scaled, px, pz, yaw, false)
+          if (!seats || seats.some(([sx, sy, sz]) => !ownsSeat(archetype, sx, sz) || !clearOfWalls(collider, sx, sz, sy, clearance))) continue
+          if (seats.some(([sx, , sz], index) => seats.some(([ox, , oz], other) => other !== index && Math.hypot(sx - ox, sz - oz) < pairGap))) continue
+          if (seats.some(([sx, , sz]) => taken.some(([ox, , oz]) => Math.hypot(sx - ox, sz - oz) < pairGap))) continue
           const bench = findBench(collider, px, pz, radius, taken)
-          if (!bench) continue
-          return { position: bench, slots: seats }
+          if (!bench || !ownsProp(archetype, bench[0], bench[2])) continue
+          const shiftX = bench[0] - px
+          const shiftZ = bench[2] - pz
+          const besideProp = seats.map(([sx, , sz]) => {
+            const nextX = sx + shiftX
+            const nextZ = sz + shiftZ
+            const y = collider.spawnGround(nextX, nextZ) ?? collider.lawnGround(nextX, nextZ)
+            if (y === null || !ownsSeat(archetype, nextX, nextZ) || !clearOfWalls(collider, nextX, nextZ, y, clearance)) return null
+            return [nextX, y, nextZ] as GroundPosition
+          })
+          if (besideProp.some((seat) => seat === null
+            || taken.some(([ox, , oz]) => Math.hypot(seat[0] - ox, seat[2] - oz) < pairGap))) continue
+          return { position: bench, slots: besideProp as GroundPosition[] }
         }
       }
     }
   }
   return null
+}
+
+function ownsProp(archetype: Archetype, x: number, z: number) {
+  if (archetype === 'builder') return x >= 0.3
+  if (archetype === 'artist') return x <= -1.3
+  if (archetype === 'connector') return x <= -1.3 && z >= 0.35
+  return x >= 0.3 && z >= 0.35
+}
+
+// A seat may sit on the courtyard side of its prop. The prop itself stays in the quadrant.
+function ownsSeat(archetype: Archetype, x: number, z: number) {
+  if (archetype === 'builder') return x >= -0.6
+  if (archetype === 'artist') return x <= 0.4
+  if (archetype === 'connector') return x <= 0.4 && z >= -0.6
+  return x >= -0.6 && z >= -0.6
 }
 
 function findBench(

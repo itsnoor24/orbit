@@ -18,7 +18,6 @@ export function Inbox({
   onRequestIntroduction,
   onRespondIntroduction,
   onViewProfile,
-  onLocate,
   onClose,
 }: {
   requests: IncomingRequest[]
@@ -28,7 +27,6 @@ export function Inbox({
   onRequestIntroduction: (recommendationId: string) => Promise<void>
   onRespondIntroduction: (requestId: string, decision: 'accepted' | 'declined') => Promise<void>
   onViewProfile: (userId: string) => void
-  onLocate: (userId: string) => void
   onClose: () => void
 }) {
   const [pendingId, setPendingId] = useState<string | null>(null)
@@ -58,7 +56,7 @@ export function Inbox({
   const caughtUp = messages.length === 0 && requests.length === 0
 
   return (
-    <section className="orbit-inbox" role="dialog" aria-labelledby="orbit-inbox-title">
+    <section className="orbit-inbox" data-ui="inbox" role="dialog" aria-labelledby="orbit-inbox-title">
       <header className="orbit-inbox-header">
         <h2 id="orbit-inbox-title">Inbox</h2>
         <button type="button" className="orbit-inbox-close" onClick={onClose} aria-label="Close inbox">
@@ -80,7 +78,6 @@ export function Inbox({
                     introduction={introductionFor(introductions, message)}
                     pending={pendingId === message.id}
                     onViewProfile={onViewProfile}
-                    onLocate={onLocate}
                     onRequest={() => {
                       const recommendationId = message.recommendation?.id
                       if (!recommendationId) return
@@ -128,7 +125,6 @@ function OrbitNote({
   introduction,
   pending,
   onViewProfile,
-  onLocate,
   onRequest,
   onRespond,
 }: {
@@ -136,7 +132,6 @@ function OrbitNote({
   introduction: OrbitIntroduction | null
   pending: boolean
   onViewProfile: (userId: string) => void
-  onLocate: (userId: string) => void
   onRequest: () => void
   onRespond: (decision: 'accepted' | 'declined') => void
 }) {
@@ -153,9 +148,9 @@ function OrbitNote({
   return (
     <li className="orbit-note" data-kind={message.kind} data-unread={message.readAt ? 'false' : 'true'}>
       <p className="orbit-note-kicker">
-        <OrbitMark />
-        Orbit
-        {character && <span>{character}</span>}
+        <span className="orbit-note-mark" aria-hidden="true" />
+        <span>Orbit</span>
+        {character && <span className="orbit-note-who">{character}</span>}
       </p>
       <p className="orbit-note-body">{message.body}</p>
       {warm && recommendation && (
@@ -171,9 +166,6 @@ function OrbitNote({
       <div className="orbit-note-actions">
         {profileId && (
           <button type="button" onClick={() => onViewProfile(profileId)}>View profile</button>
-        )}
-        {(message.kind === 'recommendation' || message.kind === 'introduction_accepted') && profileId && (
-          <button type="button" onClick={() => onLocate(profileId)}>Locate in world</button>
         )}
         {canAsk && (
           <button type="button" className="is-primary" disabled={pending} onClick={onRequest}>
@@ -200,14 +192,6 @@ function PathStep({ name }: { name: string }) {
     <li>
       <span>{name}</span>
     </li>
-  )
-}
-
-function OrbitMark() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M8 1.2 9.1 6 14 8 9.1 10 8 14.8 6.9 10 2 8 6.9 6Z" />
-    </svg>
   )
 }
 

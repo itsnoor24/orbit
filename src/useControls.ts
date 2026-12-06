@@ -20,7 +20,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     let lookId = -1
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"]')) return
+      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"], [data-ui="inbox"]')) return
       if (event.code === 'Backquote') {
         event.preventDefault()
         debugRef.current()
@@ -119,7 +119,7 @@ export function useControls({ look, onToggleDebug }: Options) {
     }
 
     const blockTouchMove = (event: TouchEvent) => {
-      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"]')) return
+      if (event.target instanceof Element && event.target.closest('[data-ui="attendee-profile"], [data-ui="discover"], [data-ui="inbox"]')) return
       if (event.touches.length > 0) event.preventDefault()
     }
 

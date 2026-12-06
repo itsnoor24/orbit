@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { AnimationMixer, LoopOnce, MathUtils, MeshStandardMaterial, type AnimationClip, type Material, type Mesh, type Object3D } from 'three'
-import { archetypeIds, archetypes, characterMovement, characterRig, type Archetype } from './characterAssets'
+import { archetypeIds, archetypes, characterMovement, characterRig, heldGear, type Archetype } from './characterAssets'
 import type { GroundPosition } from './spawnSlots'
 
 type NpcProps = {
@@ -23,6 +23,8 @@ type NpcProps = {
   dimmed?: boolean
   discoveryReady?: RefObject<boolean>
   reducedMotion?: boolean
+  /** When set, the character walks only while this is true and idles otherwise. */
+  pace?: RefObject<boolean>
 }
 
 export const WORLD_CHARACTER_SCALE = 0.54
@@ -30,19 +32,26 @@ export const WORLD_CHARACTER_SCALE = 0.54
 export function Npc({
   archetype, position, anchor = position, yaw = 0, phase = 0, scale = WORLD_CHARACTER_SCALE,
   interactive = true, onSelect, landed, landingClip, mobile = false, local = false, settled = false,
-  dimmed = false, discoveryReady, reducedMotion = false,
+  dimmed = false, discoveryReady, reducedMotion = false, pace,
 }: NpcProps) {
   const { url, idle } = archetypes[archetype]
+  const gear = heldGear[archetype]
   const gltf = useGLTF(url)
   const rig = useGLTF(characterRig)
+  const movement = useGLTF(characterMovement)
+  const rightGear = useGLTF(gear.right)
+  const leftGear = useGLTF(gear.left ?? gear.right)
   const model = useMemo(() => cloneSkeleton(gltf.scene), [gltf.scene])
   const mixer = useMemo(() => new AnimationMixer(model), [model])
   const idleClip = gltf.animations.find((clip) => clip.name === idle) ??
     rig.animations.find((clip) => clip.name === idle) ?? rig.animations.find((clip) => clip.name === 'Idle_A')
+  const walkClip = movement.animations.find((clip) => clip.name === 'Walking_A')
   const touched = useRef(settled)
   const pending = useRef(0)
   const shade = useRef<ReturnType<typeof createShade> | null>(null)
   const brightness = useRef(1)
+  const landingActive = useRef(false)
+  const walking = useRef(false)
 
   useLayoutEffect(() => {
     model.traverse((object) => {
@@ -52,6 +61,28 @@ export function Npc({
       mesh.receiveShadow = true
     })
   }, [local, mobile, model])
+
+  useLayoutEffect(() => {
+    const copies: Object3D[] = []
+    const attach = (handName: string, source: Object3D) => {
+      const hand = model.getObjectByName(handName)
+      if (!hand) return
+      const item = source.clone(true)
+      item.traverse((object) => {
+        const mesh = object as Mesh
+        if (!mesh.isMesh) return
+        mesh.castShadow = true
+        mesh.receiveShadow = true
+      })
+      hand.add(item)
+      copies.push(item)
+    }
+    attach('handslotr', rightGear.scene)
+    if (gear.left) attach('handslotl', leftGear.scene)
+    return () => {
+      for (const item of copies) item.removeFromParent()
+    }
+  }, [gear.left, leftGear.scene, model, rightGear.scene])
 
   useLayoutEffect(() => () => {
     shade.current?.dispose()
@@ -92,12 +123,26 @@ export function Npc({
         landing.crossFadeFrom(idleAction, 0.08, false)
         const resumeIdle = () => {
           mixer.removeEventListener('finished', resumeIdle)
-          // Three.js disables an action after fading it out, so re-enable it before blending back.
-          idleAction.enabled = true
-          idleAction.crossFadeFrom(landing, 0.14, false)
+          landingActive.current = false
+          const settle = pace?.current && walkClip ? walkClip : idleClip
+          const next = mixer.clipAction(settle)
+          next.enabled = true
+          next.reset().setEffectiveTimeScale(settle === walkClip ? 0.65 : 1).play()
+          next.crossFadeFrom(landing, 0.14, false)
+          walking.current = settle === walkClip
         }
+        landingActive.current = true
         mixer.addEventListener('finished', resumeIdle)
       }
+    }
+    const wantWalk = Boolean(pace?.current && walkClip && landed?.current && !landingActive.current)
+    if (wantWalk !== walking.current && walkClip) {
+      const next = mixer.clipAction(wantWalk ? walkClip : idleClip)
+      const previous = mixer.clipAction(wantWalk ? idleClip : walkClip)
+      next.enabled = true
+      next.reset().setEffectiveTimeScale(wantWalk ? 0.65 : 1).play()
+      next.crossFadeFrom(previous, 0.3, false)
+      walking.current = wantWalk
     }
     const distance = Math.hypot(camera.position.x - anchor[0], camera.position.z - anchor[2])
     const interval = !local && touched.current && distance > 9 ? (mobile ? 1 / 12 : 1 / 24) : 0
@@ -163,5 +208,9 @@ function createShade(model: Object3D) {
 export function preloadCharacters() {
   useGLTF.preload(characterRig)
   useGLTF.preload(characterMovement)
-  for (const id of archetypeIds) useGLTF.preload(archetypes[id].url)
+  for (const id of archetypeIds) {
+    useGLTF.preload(archetypes[id].url)
+    useGLTF.preload(heldGear[id].right)
+    if (heldGear[id].left) useGLTF.preload(heldGear[id].left)
+  }
 }

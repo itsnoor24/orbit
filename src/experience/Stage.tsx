@@ -11,7 +11,7 @@ import { Failure } from '../ui/Failure'
 import { AttendeeProfile } from '../ui/AttendeeProfile'
 import { PermittedProfile } from '../ui/PermittedProfile'
 import { Discover } from '../ui/Discover'
-import { playEffect } from '../audio/effects'
+import { playEffect, prepareEffects } from '../audio/effects'
 import { Scene } from './Scene'
 import { preloadCharacters } from './Npc'
 import { preloadWorld } from './World'
@@ -73,6 +73,7 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
   const { progress, active } = useProgress()
 
   useEffect(() => {
+    prepareEffects()
     preloadWorld()
     preloadCharacters()
   }, [])
@@ -90,9 +91,7 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
   const [meeting, setMeeting] = useState(false)
   const [meetError, setMeetError] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [spotlightId, setSpotlightId] = useState<string | null>(null)
   const [remoteProfileId, setRemoteProfileId] = useState<string | null>(null)
-  const [locateNotice, setLocateNotice] = useState('')
   const [filters, setFilters] = useState<ReadonlySet<DiscoveryFilter>>(() => new Set())
   const roster = useEventRoster(eventId, local)
   const connections = useConnections(local.id, eventId)
@@ -103,11 +102,6 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
     [clusters, roster.people],
   )
   const matches = useMemo(() => findDiscoveryMatches(roster.people, local.id, filters), [roster.people, local.id, filters])
-  const glowIds = useMemo(() => {
-    const ids = new Set(matches)
-    if (spotlightId) ids.add(spotlightId)
-    return ids
-  }, [matches, spotlightId])
   const localProp = attendees.find((attendee) => attendee.id === local.id)?.prop
   const selected = attendees.find((attendee) => attendee.id === selectedId)
   const [dpr, setDpr] = useState(profile.dpr)
@@ -117,12 +111,6 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
     qualitySink.dpr = dpr
     qualitySink.shadows = shadows
   }, [dpr, shadows])
-
-  useEffect(() => {
-    if (!locateNotice) return
-    const timer = window.setTimeout(() => setLocateNotice(''), 4200)
-    return () => window.clearTimeout(timer)
-  }, [locateNotice])
 
   const onReady = useCallback((next: WorldInfo) => setInfo(next), [])
   const onCharactersReady = useCallback(() => setCharactersReady(true), [])
@@ -158,14 +146,13 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
   }, [profile.maxDpr])
 
   const canSelect = useControls({
-    look: phase === 'play' && !portrait && !selected && !inboxOpen,
+    look: phase === 'play' && !portrait && !selected,
     onToggleDebug,
   })
   const onSelect = (id: string) => {
     if (!canSelect() || !attendees.some((attendee) => attendee.id === id)) return
     playEffect('popup')
     setInboxOpen(false)
-    setSpotlightId(null)
     setMeetError('')
     setSelectedId(id)
   }
@@ -179,17 +166,6 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
       return
     }
     setRemoteProfileId(userId)
-  }
-  const onLocate = (userId: string) => {
-    if (!attendees.some((attendee) => attendee.id === userId)) {
-      setLocateNotice('They aren\'t in the garden right now.')
-      return
-    }
-    setFilters(new Set())
-    setSelectedId(null)
-    setRemoteProfileId(null)
-    setSpotlightId(userId)
-    setInboxOpen(false)
   }
   const onMeet = async () => {
     if (!selected || meeting) return
@@ -206,7 +182,7 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
 
   if (failure) return <Failure message={failure} onBack={onBack} />
 
-  const rotationVisible = portrait || (hasRotationCover && phase === 'boot')
+  const rotationVisible = !inboxOpen && (portrait || (hasRotationCover && phase === 'boot'))
 
   return (
     <div className="stage" data-attendees={attendees.length}>
@@ -243,8 +219,8 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
             localId={local.id}
             opensProp={opensProp}
             arrivingIds={roster.dropping}
-            discoveryActive={filters.size > 0 || spotlightId !== null}
-            discoveryMatches={glowIds}
+            discoveryActive={filters.size > 0}
+            discoveryMatches={matches}
             cameraPosition={localProp?.cameraPosition ?? clusters?.get(local.archetype)?.cameraPosition}
             mobile={profile.mobile}
             mode={phase}
@@ -267,8 +243,11 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
         <div hidden={!!selected && !portrait}>
           {phase === 'play' && !portrait && <Discover
             filters={filters}
-            matches={matches.size}
+            matches={matches}
+            people={roster.people}
+            localId={local.id}
             population={roster.people.length - 1}
+            onOpen={onViewProfile}
             onToggle={(filter) => setFilters((current) => {
               const next = new Set(current)
               if (!next.delete(filter)) next.add(filter)
@@ -281,17 +260,16 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
             portrait={portrait}
             debug={debug}
             population={attendees.length}
-            notice={roster.notice || locateNotice}
+            notice={roster.notice}
             inboxCount={connections.incoming.length + orbit.unread}
             inboxOpen={inboxOpen}
             onToggleInbox={() => {
               setSelectedId(null)
-              setSpotlightId(null)
               setInboxOpen((open) => !open)
             }}
           />
         </div>
-        {inboxOpen && !portrait && <Inbox
+        {inboxOpen && <Inbox
           requests={connections.incoming}
           messages={orbit.messages}
           introductions={orbit.introductions}
@@ -302,7 +280,6 @@ export default function Stage({ local, eventId, opensProp = false, portrait, sta
           onRequestIntroduction={orbit.requestIntroduction}
           onRespondIntroduction={orbit.respondToIntroduction}
           onViewProfile={onViewProfile}
-          onLocate={onLocate}
         />}
         {remoteProfileId && <PermittedProfile key={remoteProfileId} userId={remoteProfileId} onClose={() => setRemoteProfileId(null)} />}
         {selected && !portrait && <AttendeeProfile key={selected.id} attendee={selected} own={selected.id === local.id}
